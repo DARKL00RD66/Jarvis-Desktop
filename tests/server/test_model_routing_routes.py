@@ -14,7 +14,9 @@ from openjarvis.server.app import create_app
 class FakeInferenceEngine:
     def __init__(self, engine_id: str = "nim", models=None):
         self.engine_id = engine_id
-        self._models = list(models or ["primary-model", "quick-model", "quality-model"])
+        self._models = list(
+            models or ["primary-model", "quick-model", "quality-model"]
+        )
         self.is_cloud = True
 
     def list_models(self):
@@ -32,10 +34,14 @@ class FakeInferenceEngine:
     def close(self):
         return None
 
-    def generate(self, messages, *, model, temperature=0.7, max_tokens=1024, **kwargs):
+    def generate(
+        self, messages, *, model, temperature=0.7, max_tokens=1024, **kwargs
+    ):
         return {"content": "ok", "model": model, "usage": {}}
 
-    async def stream(self, messages, *, model, temperature=0.7, max_tokens=1024, **kwargs):
+    async def stream(
+        self, messages, *, model, temperature=0.7, max_tokens=1024, **kwargs
+    ):
         yield "ok"
 
 
@@ -45,7 +51,9 @@ def _client(engine_id="nim", config=None):
     engine = AdaptiveFailoverEngine(
         inner, config.intelligence, primary_model="primary-model"
     )
-    app = create_app(engine, "primary-model", engine_name="adaptive_failover", config=config)
+    app = create_app(
+        engine, "primary-model", engine_name="adaptive_failover", config=config
+    )
     return TestClient(app), config, engine
 
 
@@ -111,7 +119,10 @@ def test_update_rejects_models_not_served_by_nvidia_nim(tmp_path, monkeypatch):
     )
 
     assert response.status_code == 422
-    assert "not recognized as a model provided by the configured NVIDIA NIM" in response.json()["detail"]
+    assert (
+        "not recognized as a model provided by the configured NVIDIA NIM"
+        in response.json()["detail"]
+    )
 
 
 def test_update_rejects_invalid_model_identifiers():
@@ -159,7 +170,9 @@ def test_update_does_not_trigger_remote_model_discovery(tmp_path, monkeypatch):
         inner, config.intelligence, primary_model="primary-model"
     )
     client = TestClient(
-        create_app(engine, "primary-model", engine_name="adaptive_failover", config=config)
+        create_app(
+            engine, "primary-model", engine_name="adaptive_failover", config=config
+        )
     )
 
     response = client.put(
@@ -167,6 +180,7 @@ def test_update_does_not_trigger_remote_model_discovery(tmp_path, monkeypatch):
         json={
             "quick_fallback_models": ["quick-model"],
             "quality_fallback_models": ["quality-model"],
+            "free_endpoint_confirmed": True,
         },
     )
 
