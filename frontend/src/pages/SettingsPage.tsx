@@ -37,6 +37,7 @@ import {
   type MemoryStats,
 } from '../lib/api';
 import { isAutoUpdateDisabled, setAutoUpdateDisabled } from '../components/Desktop/UpdateChecker';
+import { getAutostartEnabled, setAutostartEnabled } from '../lib/autostart';
 
 const CLOUD_KEY_STATUS_CHANGED = 'openjarvis-cloud-key-status-changed';
 
@@ -298,6 +299,9 @@ export function SettingsPage() {
   const [saved, setSaved] = useState(false);
 
   const [autoUpdateEnabled, setAutoUpdateEnabled] = useState(() => !isAutoUpdateDisabled());
+  const [startWithWindows, setStartWithWindows] = useState<boolean | null>(null);
+  const [autostartBusy, setAutostartBusy] = useState(false);
+  const [autostartError, setAutostartError] = useState('');
   const [updateCheckState, setUpdateCheckState] = useState<'idle' | 'checking' | 'available' | 'latest'>('idle');
 
   const handleAutoUpdateToggle = useCallback((enabled: boolean) => {
@@ -342,6 +346,22 @@ export function SettingsPage() {
   const [customEngine, setCustomEngine] = useState('lmstudio');
   const [customKey, setCustomKey] = useState('');
   const [srcMsg, setSrcMsg] = useState('');
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let cancelled = false;
+    getAutostartEnabled()
+      .then((enabled) => {
+        if (!cancelled) setStartWithWindows(enabled);
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setAutostartError(error instanceof Error ? error.message : String(error));
+          setStartWithWindows(false);
+        }
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     getInferenceSource().then((s) => {
@@ -406,6 +426,22 @@ export function SettingsPage() {
   const showSaved = () => {
     setSaved(true);
     setTimeout(() => setSaved(false), 1500);
+  };
+
+  const handleAutostartToggle = async () => {
+    if (startWithWindows === null || autostartBusy) return;
+    const next = !startWithWindows;
+    setAutostartBusy(true);
+    setAutostartError('');
+    try {
+      await setAutostartEnabled(next);
+      setStartWithWindows(next);
+      showSaved();
+    } catch (error) {
+      setAutostartError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setAutostartBusy(false);
+    }
   };
 
   const handleExport = () => {
@@ -540,6 +576,36 @@ export function SettingsPage() {
               </select>
             </SettingRow>
           </Section>
+
+          {isTauri() && (
+            <Section title="Windows integration">
+              <SettingRow
+                label="Start with Windows"
+                description="Launch Jarvis AI quietly in the system tray when you sign in."
+              >
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={startWithWindows === true}
+                  disabled={startWithWindows === null || autostartBusy}
+                  onClick={() => void handleAutostartToggle()}
+                  className="min-w-28 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  style={{
+                    background: startWithWindows ? 'var(--color-accent)' : 'var(--color-bg-secondary)',
+                    color: startWithWindows ? 'white' : 'var(--color-text-secondary)',
+                    border: '1px solid var(--color-border)',
+                  }}
+                >
+                  {autostartBusy ? 'Saving...' : startWithWindows === null ? 'Checking...' : startWithWindows ? 'Enabled' : 'Disabled'}
+                </button>
+              </SettingRow>
+              {autostartError && (
+                <p role="alert" className="mt-2 text-xs" style={{ color: 'var(--color-error)' }}>
+                  {autostartError}
+                </p>
+              )}
+            </Section>
+          )}
 
           {/* Connection */}
           <Section title="Connection">
