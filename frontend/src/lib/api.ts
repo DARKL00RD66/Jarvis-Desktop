@@ -1264,3 +1264,50 @@ export async function setInferenceSource(
 export const stageInferenceSource = (
   src: InferenceSource & { apiKey?: string },
 ): Promise<void> => setInferenceSource(src, { pending: true });
+
+
+// ---------------------------------------------------------------------------
+// Task-aware NVIDIA model fallback settings
+// ---------------------------------------------------------------------------
+
+export interface ModelRoutingSettings {
+  adaptive_routing_enabled: boolean;
+  quick_fallback_models: string[];
+  quality_fallback_models: string[];
+  quality_fallback_to_quick: boolean;
+  fallback_max_attempts: number;
+}
+
+export interface ModelRoutingUpdate {
+  quick_fallback_models: string[];
+  quality_fallback_models: string[];
+  quality_fallback_to_quick: boolean;
+  fallback_max_attempts: number;
+}
+
+export async function getModelRoutingSettings(): Promise<ModelRoutingSettings> {
+  const response = await apiFetch('/api/model-routing');
+  if (!response.ok) {
+    throw new Error(`Could not load model fallback settings (HTTP ${response.status}).`);
+  }
+  return response.json();
+}
+
+export async function updateModelRoutingSettings(
+  settings: ModelRoutingUpdate,
+): Promise<ModelRoutingSettings> {
+  const response = await apiFetch('/api/model-routing', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(settings),
+  });
+  if (!response.ok) {
+    let detail = `Could not save model fallback settings (HTTP ${response.status}).`;
+    try {
+      const data = await response.json();
+      if (data?.detail) detail = String(data.detail);
+    } catch {}
+    throw new Error(detail);
+  }
+  return response.json();
+}

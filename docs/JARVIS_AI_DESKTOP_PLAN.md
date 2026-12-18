@@ -81,3 +81,5 @@ tested in separate steps.
 - A stream can fail over only before any chunk has been delivered. After that,
   the error is surfaced instead of replaying a partial answer or tool call.
 - Authentication failures do not trigger model switching.
+
+- [x] Add a Settings editor for NVIDIA NIM quick and quality fallback lists.

@@ -378,9 +378,7 @@ def serve(
     # Fallback is limited to model IDs explicitly entered in the NVIDIA NIM
     # fallback lists. It never discovers or silently selects a paid endpoint.
     routing_cfg = config.intelligence
-    if routing_cfg.adaptive_routing_enabled and (
-        routing_cfg.quick_fallback_models or routing_cfg.quality_fallback_models
-    ):
+    if routing_cfg.adaptive_routing_enabled:
         from openjarvis.engine.adaptive_failover import AdaptiveFailoverEngine
 
         engine = AdaptiveFailoverEngine(

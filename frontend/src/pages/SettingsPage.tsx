@@ -27,6 +27,9 @@ import {
   getMemoryStats,
   getInferenceSource,
   setInferenceSource,
+  getModelRoutingSettings,
+  updateModelRoutingSettings,
+  type ModelRoutingSettings,
   getCloudKeyStatus,
   saveCloudKey,
   fetchToolCredentialStatus,
@@ -346,6 +349,12 @@ export function SettingsPage() {
   const [customEngine, setCustomEngine] = useState('lmstudio');
   const [customKey, setCustomKey] = useState('');
   const [srcMsg, setSrcMsg] = useState('');
+  const [modelRouting, setModelRouting] = useState<ModelRoutingSettings | null>(null);
+  const [quickFallbackText, setQuickFallbackText] = useState('');
+  const [qualityFallbackText, setQualityFallbackText] = useState('');
+  const [modelRoutingBusy, setModelRoutingBusy] = useState(false);
+  const [modelRoutingMessage, setModelRoutingMessage] = useState('');
+  const [modelRoutingError, setModelRoutingError] = useState('');
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -364,6 +373,21 @@ export function SettingsPage() {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    getModelRoutingSettings()
+      .then((value) => {
+        if (cancelled) return;
+        setModelRouting(value);
+        setQuickFallbackText(value.quick_fallback_models.join('\n'));
+        setQualityFallbackText(value.quality_fallback_models.join('\n'));
+      })
+      .catch((error) => {
+        if (!cancelled) setModelRoutingError(error instanceof Error ? error.message : String(error));
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
     getInferenceSource().then((s) => {
       setSrcKind(s.kind);
       if (s.host) setCustomHost(s.host);
@@ -371,6 +395,37 @@ export function SettingsPage() {
       if (s.engine) setCustomEngine(s.engine);
     }).catch(() => {});
   }, []);
+
+  const saveModelRouting = async () => {
+    setModelRoutingBusy(true);
+    setModelRoutingError('');
+    setModelRoutingMessage('');
+    try {
+      const savedRouting = await updateModelRoutingSettings({
+        quick_fallback_models: quickFallbackText.split(/\r?\n/).map((value) => value.trim()).filter(Boolean),
+        quality_fallback_models: qualityFallbackText.split(/\r?\n/).map((value) => value.trim()).filter(Boolean),
+        quality_fallback_to_quick: modelRouting?.quality_fallback_to_quick ?? true,
+        fallback_max_attempts: modelRouting?.fallback_max_attempts ?? 3,
+      });
+      setModelRouting(savedRouting);
+      setQuickFallbackText(savedRouting.quick_fallback_models.join('\n'));
+      setQualityFallbackText(savedRouting.quality_fallback_models.join('\n'));
+      setModelRoutingMessage('Saved. Automatic switching is active.');
+      showSaved();
+    } catch (error) {
+      setModelRoutingError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setModelRoutingBusy(false);
+    }
+  };
+
+  const toggleQualityToQuick = () => {
+    if (!modelRouting) return;
+    setModelRouting({
+      ...modelRouting,
+      quality_fallback_to_quick: !modelRouting.quality_fallback_to_quick,
+    });
+  };
 
   const saveSource = useCallback(async () => {
     try {
@@ -728,6 +783,84 @@ export function SettingsPage() {
                 <CloudProviderStatus label="Atlas Cloud" keyName="ATLASCLOUD_API_KEY" />
               </div>
             </SettingRow>
+          </Section>
+
+          {/* Automatic model fallback */}
+          <Section title="Automatic model fallback">
+            <p className="text-xs mb-3 leading-relaxed" style={{ color: 'var(--color-text-secondary)' }}>
+              Jarvis uses the quick list for normal conversation and the quality list for programming and complex projects.
+              Add only NVIDIA NIM model IDs currently marked <strong>Free Endpoint</strong> in NVIDIA Build.
+              The NIM API does not expose a reliable pricing flag, so Jarvis cannot verify free pricing automatically.
+            </p>
+            <label className="block text-xs font-medium mb-2" style={{ color: 'var(--color-text)' }}>
+              Quick models — conversations and simple tasks
+              <textarea
+                aria-label="Quick fallback model IDs"
+                rows={3}
+                value={quickFallbackText}
+                onChange={(event) => { setQuickFallbackText(event.target.value); setModelRoutingMessage(''); }}
+                placeholder={'nvidia/model-fast\norganization/model-id'}
+                className="block w-full mt-1.5 px-3 py-2 rounded-lg text-xs outline-none font-mono"
+                style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}
+              />
+            </label>
+            <label className="block text-xs font-medium mb-3" style={{ color: 'var(--color-text)' }}>
+              Quality models — programming and complex projects
+              <textarea
+                aria-label="Quality fallback model IDs"
+                rows={3}
+                value={qualityFallbackText}
+                onChange={(event) => { setQualityFallbackText(event.target.value); setModelRoutingMessage(''); }}
+                placeholder={'nvidia/model-quality\norganization/model-id'}
+                className="block w-full mt-1.5 px-3 py-2 rounded-lg text-xs outline-none font-mono"
+                style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}
+              />
+            </label>
+            <label className="flex items-start gap-2 mb-3 text-xs cursor-pointer" style={{ color: 'var(--color-text-secondary)' }}>
+              <input
+                type="checkbox"
+                checked={modelRouting?.quality_fallback_to_quick ?? true}
+                onChange={toggleQualityToQuick}
+                disabled={!modelRouting}
+                className="mt-0.5 accent-[var(--color-accent)]"
+              />
+              After all quality models fail, allow the quick list as a last resort.
+            </label>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
+                Maximum fallback attempts
+              </span>
+              <select
+                aria-label="Maximum fallback attempts"
+                value={modelRouting?.fallback_max_attempts ?? 3}
+                onChange={(event) => setModelRouting((current) => current ? { ...current, fallback_max_attempts: Number(event.target.value) } : current)}
+                className="text-xs px-2 py-1.5 rounded-lg"
+                style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}
+              >
+                {Array.from({ length: 10 }, (_, index) => index + 1).map((value) => (
+                  <option key={value} value={value}>{value}</option>
+                ))}
+              </select>
+            </div>
+            {modelRoutingError && (
+              <p role="alert" className="text-xs mt-3" style={{ color: 'var(--color-error)' }}>
+                {modelRoutingError}
+              </p>
+            )}
+            {modelRoutingMessage && (
+              <p className="text-xs mt-3" style={{ color: 'var(--color-success)' }}>
+                {modelRoutingMessage}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => void saveModelRouting()}
+              disabled={modelRoutingBusy || !modelRouting}
+              className="mt-3 px-3 py-2 rounded-lg text-xs font-medium cursor-pointer disabled:opacity-50"
+              style={{ background: 'var(--color-accent)', color: 'white' }}
+            >
+              {modelRoutingBusy ? 'Saving...' : 'Save fallback models'}
+            </button>
           </Section>
 
           {/* API Keys */}
