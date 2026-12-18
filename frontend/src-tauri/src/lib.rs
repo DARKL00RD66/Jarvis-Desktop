@@ -3344,6 +3344,14 @@ async fn hide_overlay() -> Result<(), String> {
 // App entry point
 // ---------------------------------------------------------------------------
 
+fn should_start_hidden<I, S>(args: I) -> bool
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    args.into_iter().any(|arg| arg.as_ref() == "--hidden")
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let backend: SharedBackend = Arc::new(Mutex::new(BackendManager::default()));
@@ -3391,16 +3399,28 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
                 let _ = window.set_focus();
             }
         }))
+        // Closing the conversation window hides Jarvis instead of terminating
+        // the tray process and its managed backend. The tray's Quit action is
+        // the explicit way to exit the application.
+        .on_window_event(|window, event| {
+            if window.label() == "main" {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .setup(move |app| {
             // System tray
             let show = MenuItemBuilder::with_id("show", "Show / Hide").build(app)?;
             let health = MenuItemBuilder::with_id("health", "Health: starting...")
                 .enabled(false)
                 .build(app)?;
-            let quit = MenuItemBuilder::with_id("quit", "Quit OpenJarvis").build(app)?;
+            let quit = MenuItemBuilder::with_id("quit", "Quit Jarvis AI").build(app)?;
 
             let menu = MenuBuilder::new(app)
                 .item(&show)
@@ -3412,7 +3432,7 @@ pub fn run() {
 
             let _tray = TrayIconBuilder::with_id("main")
                 .icon(app.default_window_icon().unwrap().clone())
-                .tooltip("OpenJarvis")
+                .tooltip("Jarvis AI")
                 .menu(&menu)
                 .on_menu_event(move |app, event| match event.id().as_ref() {
                     "show" => {
@@ -3431,6 +3451,14 @@ pub fn run() {
                     _ => {}
                 })
                 .build(app)?;
+
+            // The autostart entry passes --hidden so Windows starts quietly
+            // in the tray. A manual launch without that flag remains visible.
+            if should_start_hidden(std::env::args()) {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.hide();
+                }
+            }
 
             // Create native macOS overlay panel
             #[cfg(target_os = "macos")]
@@ -3498,7 +3526,7 @@ pub fn run() {
             get_overlay_conversation,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building OpenJarvis Desktop")
+        .expect("error while building Jarvis AI Desktop")
         .run(move |_app, event| {
             if let tauri::RunEvent::ExitRequested { .. } = event {
                 let b = backend.clone();
@@ -3517,6 +3545,7 @@ pub fn run() {
 mod tests {
     use super::{
         boot_plan, default_local_model, discard_pending_inference_setup_at,
+        should_start_hidden,
         format_extension_import_failure, format_missing_rust_toolchain, format_port_unavailable,
         format_uv_sync_failure, format_uv_sync_spawn_error, managed_cloud_key_names,
         matching_installed_model, model_names_match, normalize_host,
@@ -3531,6 +3560,12 @@ mod tests {
     use std::collections::HashMap;
     use std::path::Path;
     use std::sync::Mutex as StdMutex;
+
+    #[test]
+    fn autostart_hidden_flag_is_detected_without_hiding_manual_launches() {
+        assert!(should_start_hidden(["jarvis-ai", "--hidden"]));
+        assert!(!should_start_hidden(["jarvis-ai"]));
+    }
 
     #[test]
     fn atlas_cloud_key_is_loaded_with_managed_desktop_keys() {

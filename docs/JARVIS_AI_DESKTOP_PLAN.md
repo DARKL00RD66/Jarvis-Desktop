@@ -38,7 +38,8 @@ The upstream OpenJarvis project remains unchanged.
 - [x] Add a platform-neutral Rust policy crate.
 - [x] Define listening modes, preferences, event priorities, feedback, and
       notification deduplication.
-- [ ] Add Windows tray lifecycle and start-on-login integration.
+- [x] Keep the main window in the tray when closed; support hidden autostart launches.
+- [ ] Enable and expose the start-on-login preference after first-run consent.
 - [ ] Add a contextual Tauri widget and conversation window.
 
 ### Phase 2 — voice and NVIDIA

@@ -25,9 +25,9 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: 'OpenJarvis',
+        name: 'Jarvis AI',
         short_name: 'Jarvis',
-        description: 'On-device AI assistant',
+        description: 'Assistente pessoal de IA para Windows',
         theme_color: '#161618',
         background_color: '#161618',
         display: 'standalone',
