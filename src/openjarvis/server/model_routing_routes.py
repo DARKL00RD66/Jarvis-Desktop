@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api/model-routing", tags=["model-routing"])
 _CONFIG_WRITE_LOCK = threading.Lock()
-_MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$")
+_MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/_-]{0,199}$")
 
 
 class ModelRoutingUpdate(BaseModel):

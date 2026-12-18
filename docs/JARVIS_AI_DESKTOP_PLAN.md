@@ -39,7 +39,7 @@ The upstream OpenJarvis project remains unchanged.
 - [x] Define listening modes, preferences, event priorities, feedback, and
       notification deduplication.
 - [x] Keep the main window in the tray when closed; support hidden autostart launches.
-- [ ] Enable and expose the start-on-login preference after first-run consent.
+- [x] Enable start-on-login after first-run consent and expose an on/off control in Settings.
 - [ ] Add a contextual Tauri widget and conversation window.
 
 ### Phase 2 — voice and NVIDIA
