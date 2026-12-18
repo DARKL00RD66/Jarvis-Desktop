@@ -145,7 +145,7 @@ class AdaptiveFailoverEngine(InferenceEngine):
         self, messages: Sequence[Any], *, model: str,
         temperature: float = 0.7, max_tokens: int = 1024, **kwargs: Any,
     ) -> Dict[str, Any]:
-        strategy, candidates = self._configured_candidates(messages)
+        strategy, candidates = self._configured_candidates(messages, model)
         try:
             return self._inner.generate(
                 messages, model=model, temperature=temperature,
@@ -184,7 +184,7 @@ class AdaptiveFailoverEngine(InferenceEngine):
         self, messages: Sequence[Any], *, model: str,
         temperature: float = 0.7, max_tokens: int = 1024, **kwargs: Any,
     ) -> AsyncIterator[str]:
-        strategy, candidates = self._configured_candidates(messages)
+        strategy, candidates = self._configured_candidates(messages, model)
         models = [model, *candidates]
         for index, candidate in enumerate(models):
             emitted = False
@@ -208,7 +208,7 @@ class AdaptiveFailoverEngine(InferenceEngine):
         self, messages: Sequence[Any], *, model: str,
         temperature: float = 0.7, max_tokens: int = 1024, **kwargs: Any,
     ) -> AsyncIterator[StreamChunk]:
-        strategy, candidates = self._configured_candidates(messages)
+        strategy, candidates = self._configured_candidates(messages, model)
         models = [model, *candidates]
         for index, candidate in enumerate(models):
             emitted = False

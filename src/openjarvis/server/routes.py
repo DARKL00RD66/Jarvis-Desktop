@@ -486,6 +486,9 @@ def _engine_key_for_model(engine: Any, model: str) -> str | None:
         if isinstance(current, GuardrailsEngine):
             current = current._engine
             continue
+        if getattr(current, "engine_id", None) == "adaptive_failover":
+            current = getattr(current, "_inner", None)
+            continue
         engine_id = getattr(current, "engine_id", None)
         return engine_id if isinstance(engine_id, str) else None
     return None
@@ -512,6 +515,8 @@ def _local_engine_advertises(
             current = current._inner
         elif isinstance(current, GuardrailsEngine):
             current = current._engine
+        elif getattr(current, "engine_id", None) == "adaptive_failover":
+            current = getattr(current, "_inner", None)
         elif isinstance(current, MultiEngine):
             key = current.engine_key_for(model)
             current = next((eng for k, eng in current._engines if k == key), None)
