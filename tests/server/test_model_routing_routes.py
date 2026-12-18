@@ -77,6 +77,7 @@ def test_update_saves_nim_allow_lists_and_updates_live_engine(tmp_path, monkeypa
             "quality_fallback_models": ["quality-model"],
             "quality_fallback_to_quick": True,
             "fallback_max_attempts": 2,
+            "free_endpoint_confirmed": True,
         },
     )
 
@@ -105,6 +106,7 @@ def test_update_rejects_models_not_served_by_nvidia_nim(tmp_path, monkeypatch):
         json={
             "quick_fallback_models": ["quick-model"],
             "quality_fallback_models": [],
+            "free_endpoint_confirmed": True,
         },
     )
 
@@ -169,3 +171,23 @@ def test_update_does_not_trigger_remote_model_discovery(tmp_path, monkeypatch):
     )
 
     assert response.status_code == 200
+
+
+def test_update_requires_free_endpoint_confirmation(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "openjarvis.core.paths.get_config_path",
+        lambda: tmp_path / "config.toml",
+    )
+    client, _, _ = _client()
+
+    response = client.put(
+        "/api/model-routing",
+        json={
+            "quick_fallback_models": ["quick-model"],
+            "quality_fallback_models": [],
+            "free_endpoint_confirmed": False,
+        },
+    )
+
+    assert response.status_code == 422
+    assert "labeled Free Endpoint" in response.json()["detail"]

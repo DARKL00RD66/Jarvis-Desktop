@@ -20,6 +20,7 @@ class ModelRoutingUpdate(BaseModel):
     quality_fallback_models: List[str] = Field(default_factory=list)
     quality_fallback_to_quick: bool = True
     fallback_max_attempts: int = Field(default=3, ge=1, le=10)
+    free_endpoint_confirmed: bool = False
 
 
 def _clean_model_list(values: List[str], field_name: str) -> List[str]:
@@ -158,6 +159,14 @@ def update_model_routing_settings(payload: ModelRoutingUpdate, request: Request)
         payload.quality_fallback_models, "quality_fallback_models"
     )
     candidates = list(dict.fromkeys([*quick, *quality]))
+    if candidates and not payload.free_endpoint_confirmed:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Confirm that every fallback model is currently labeled Free Endpoint "
+                "in NVIDIA Build before saving this list."
+            ),
+        )
     engine = getattr(request.app.state, "engine", None)
     if engine is None:
         raise HTTPException(status_code=503, detail="Inference engine is unavailable.")

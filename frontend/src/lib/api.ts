@@ -1283,6 +1283,7 @@ export interface ModelRoutingUpdate {
   quality_fallback_models: string[];
   quality_fallback_to_quick: boolean;
   fallback_max_attempts: number;
+  free_endpoint_confirmed: boolean;
 }
 
 export async function getModelRoutingSettings(): Promise<ModelRoutingSettings> {

@@ -353,6 +353,7 @@ export function SettingsPage() {
   const [quickFallbackText, setQuickFallbackText] = useState('');
   const [qualityFallbackText, setQualityFallbackText] = useState('');
   const [modelRoutingBusy, setModelRoutingBusy] = useState(false);
+  const [freeEndpointConfirmed, setFreeEndpointConfirmed] = useState(false);
   const [modelRoutingMessage, setModelRoutingMessage] = useState('');
   const [modelRoutingError, setModelRoutingError] = useState('');
 
@@ -406,6 +407,7 @@ export function SettingsPage() {
         quality_fallback_models: qualityFallbackText.split(/\r?\n/).map((value) => value.trim()).filter(Boolean),
         quality_fallback_to_quick: modelRouting?.quality_fallback_to_quick ?? true,
         fallback_max_attempts: modelRouting?.fallback_max_attempts ?? 3,
+        free_endpoint_confirmed: freeEndpointConfirmed,
       });
       setModelRouting(savedRouting);
       setQuickFallbackText(savedRouting.quick_fallback_models.join('\n'));
@@ -798,8 +800,8 @@ export function SettingsPage() {
                 aria-label="Quick fallback model IDs"
                 rows={3}
                 value={quickFallbackText}
-                onChange={(event) => { setQuickFallbackText(event.target.value); setModelRoutingMessage(''); }}
-                placeholder={'nvidia/model-fast\norganization/model-id'}
+                onChange={(event) => { setQuickFallbackText(event.target.value); setFreeEndpointConfirmed(false); setModelRoutingMessage(''); }}
+                placeholder="model-id-from-nvidia-build"
                 className="block w-full mt-1.5 px-3 py-2 rounded-lg text-xs outline-none font-mono"
                 style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}
               />
@@ -810,11 +812,23 @@ export function SettingsPage() {
                 aria-label="Quality fallback model IDs"
                 rows={3}
                 value={qualityFallbackText}
-                onChange={(event) => { setQualityFallbackText(event.target.value); setModelRoutingMessage(''); }}
-                placeholder={'nvidia/model-quality\norganization/model-id'}
+                onChange={(event) => { setQualityFallbackText(event.target.value); setFreeEndpointConfirmed(false); setModelRoutingMessage(''); }}
+                placeholder="model-id-from-nvidia-build"
                 className="block w-full mt-1.5 px-3 py-2 rounded-lg text-xs outline-none font-mono"
                 style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}
               />
+            </label>
+            <p className="text-[11px] mb-3" style={{ color: 'var(--color-text-tertiary)' }}>
+              Enter one exact model ID per line. Put the fastest models first in the quick list and the strongest models first in the quality list.
+            </p>
+            <label className="flex items-start gap-2 mb-3 text-xs cursor-pointer" style={{ color: 'var(--color-text-secondary)' }}>
+              <input
+                type="checkbox"
+                checked={freeEndpointConfirmed}
+                onChange={(event) => setFreeEndpointConfirmed(event.target.checked)}
+                className="mt-0.5 accent-[var(--color-accent)]"
+              />
+              I checked NVIDIA Build and confirm that every model ID in these lists is currently labeled Free Endpoint.
             </label>
             <label className="flex items-start gap-2 mb-3 text-xs cursor-pointer" style={{ color: 'var(--color-text-secondary)' }}>
               <input
@@ -855,7 +869,7 @@ export function SettingsPage() {
             <button
               type="button"
               onClick={() => void saveModelRouting()}
-              disabled={modelRoutingBusy || !modelRouting}
+              disabled={modelRoutingBusy || !modelRouting || (!!(quickFallbackText.trim() || qualityFallbackText.trim()) && !freeEndpointConfirmed)}
               className="mt-3 px-3 py-2 rounded-lg text-xs font-medium cursor-pointer disabled:opacity-50"
               style={{ background: 'var(--color-accent)', color: 'white' }}
             >
