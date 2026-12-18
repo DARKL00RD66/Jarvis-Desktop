@@ -163,6 +163,16 @@ def update_model_routing_settings(payload: ModelRoutingUpdate, request: Request)
         raise HTTPException(status_code=503, detail="Inference engine is unavailable.")
 
     _validate_nim_candidates(engine, candidates)
+    if candidates:
+        primary_model = str(getattr(request.app.state, "model", "") or "")
+        if _cached_engine_key(engine, primary_model) != "nim":
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    "NVIDIA NIM fallback requires the active primary model to be "
+                    "served by NVIDIA NIM. Select a NIM primary model first."
+                ),
+            )
     normalized = ModelRoutingUpdate(
         quick_fallback_models=quick,
         quality_fallback_models=quality,

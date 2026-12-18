@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import tomllib
 
-import pytest
 from fastapi.testclient import TestClient
 
 from openjarvis.core.config import JarvisConfig
