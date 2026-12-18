@@ -1388,22 +1388,16 @@ async def reload_cloud_engine(request: Request):
     replacements: list[tuple[str, Any]] = []
     errors: list[str] = []
 
-    cloud_key_names = (
-        "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY",
-        "GOOGLE_API_KEY", "OPENROUTER_API_KEY", "MINIMAX_API_KEY",
-        "ATLASCLOUD_API_KEY",
-    )
-    if any(os.environ.get(name) for name in cloud_key_names):
-        try:
-            from openjarvis.engine.cloud import CloudEngine
+    try:
+        from openjarvis.engine.cloud import CloudEngine
 
-            cloud = CloudEngine()
-            if cloud.health():
-                replacements.append(("cloud", cloud))
-            else:
-                cloud.close()
-        except Exception as exc:
-            errors.append(f"Cloud engine: {exc}")
+        cloud = CloudEngine()
+        if cloud.health():
+            replacements.append(("cloud", cloud))
+        else:
+            cloud.close()
+    except Exception as exc:
+        errors.append(f"Cloud engine: {exc}")
 
     if os.environ.get("NIM_API_KEY"):
         try:
