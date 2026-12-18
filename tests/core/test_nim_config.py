@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from openjarvis.core.config import JarvisConfig, load_config
-from openjarvis.core.registry import EngineRegistry
 from openjarvis.engine._discovery import _make_engine
 
 
@@ -44,8 +43,6 @@ adaptive_routing_enabled = true
 def test_nim_engine_discovery_uses_configured_host():
     from openjarvis.engine.nim import NIMEngine
 
-    if not EngineRegistry.contains("nim"):
-        EngineRegistry.register_value("nim", NIMEngine)
     config = JarvisConfig()
     config.engine.nim.host = "https://nim.example.test"
     engine = _make_engine("nim", config)

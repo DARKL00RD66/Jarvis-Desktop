@@ -3944,6 +3944,32 @@ mod tests {
     }
 
     #[test]
+    fn boot_plan_nim_uses_cloud_host_without_launching_ollama() {
+        let cfg = InferenceConfig {
+            kind: SourceKind::Custom,
+            confirmed: true,
+            model: Some("nvidia/model-id".into()),
+            host: Some("https://integrate.api.nvidia.com".into()),
+            engine: Some("nim".into()),
+        };
+        let plan = boot_plan(&cfg, 16.0);
+        assert!(!plan.launch_ollama);
+        assert!(plan.model_to_pull.is_none());
+        assert_eq!(
+            plan.engine_host,
+            Some(("nim".to_string(), "https://integrate.api.nvidia.com".to_string()))
+        );
+        assert!(plan
+            .serve_args
+            .windows(2)
+            .any(|w| w == ["--engine", "nim"]));
+        assert!(plan
+            .serve_args
+            .windows(2)
+            .any(|w| w == ["--model", "nvidia/model-id"]));
+    }
+
+    #[test]
     fn boot_plan_custom_skips_ollama_and_sets_engine_host() {
         let cfg = InferenceConfig {
             kind: SourceKind::Custom,

@@ -55,7 +55,9 @@ class FakeNIMEngine:
 
 
 def _rate_limited():
-    request = httpx.Request("POST", "https://integrate.api.nvidia.com/v1/chat/completions")
+    request = httpx.Request(
+        "POST", "https://integrate.api.nvidia.com/v1/chat/completions"
+    )
     response = httpx.Response(429, request=request, json={"detail": "rate limited"})
     return httpx.HTTPStatusError("rate limited", request=request, response=response)
 
@@ -83,7 +85,12 @@ def test_simple_conversation_uses_quick_fallback():
 def test_programming_task_prefers_quality_fallback():
     engine = FakeNIMEngine({"primary": _rate_limited()})
     _adapter(engine).generate(
-        [Message(role=Role.USER, content="Vamos desenvolver um plugin e depurar o código.")],
+        [
+            Message(
+                role=Role.USER,
+                content="Vamos desenvolver um plugin e depurar o código.",
+            )
+        ],
         model="primary",
     )
     assert engine.calls == ["primary", "quality"]
@@ -102,10 +109,14 @@ def test_authentication_error_does_not_trigger_fallback():
     request = httpx.Request("POST", "https://integrate.api.nvidia.com/v1/chat/completions")
     response = httpx.Response(401, request=request)
     engine = FakeNIMEngine({
-        "primary": httpx.HTTPStatusError("unauthorized", request=request, response=response)
+        "primary": httpx.HTTPStatusError(
+            "unauthorized", request=request, response=response
+        )
     })
     with pytest.raises(httpx.HTTPStatusError):
-        _adapter(engine).generate([Message(role=Role.USER, content="Olá")], model="primary")
+        _adapter(engine).generate(
+            [Message(role=Role.USER, content="Olá")], model="primary"
+        )
     assert engine.calls == ["primary"]
 
 
@@ -140,7 +151,6 @@ async def test_stream_never_restarts_after_partial_output():
             tokens.append(token)
     assert tokens == ["partial"]
     assert engine.calls == ["primary"]
-
 
 
 def test_server_model_owner_lookup_unwraps_adaptive_engine():

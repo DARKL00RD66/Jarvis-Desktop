@@ -82,9 +82,15 @@ class AdaptiveFailoverEngine(InferenceEngine):
         self._inner = engine
         self._primary_model = primary_model
         self._quick_models = list(getattr(config, "quick_fallback_models", []) or [])
-        self._quality_models = list(getattr(config, "quality_fallback_models", []) or [])
-        self._quality_to_quick = bool(getattr(config, "quality_fallback_to_quick", True))
-        self._max_attempts = max(0, min(int(getattr(config, "fallback_max_attempts", 3)), 10))
+        self._quality_models = list(
+            getattr(config, "quality_fallback_models", []) or []
+        )
+        self._quality_to_quick = bool(
+            getattr(config, "quality_fallback_to_quick", True)
+        )
+        self._max_attempts = max(
+            0, min(int(getattr(config, "fallback_max_attempts", 3)), 10)
+        )
 
     @property
     def is_cloud(self) -> bool:
@@ -109,7 +115,9 @@ class AdaptiveFailoverEngine(InferenceEngine):
                     return str(key).lower()
             if str(getattr(current, "engine_id", "")).lower() == "nim":
                 return "nim"
-            current = getattr(current, "_inner", None) or getattr(current, "_engine", None)
+            current = getattr(current, "_inner", None) or getattr(
+                current, "_engine", None
+            )
         return None
 
     def _configured_candidates(
@@ -139,7 +147,9 @@ class AdaptiveFailoverEngine(InferenceEngine):
             if self._engine_key_for(candidate) == "nim":
                 candidates.append(candidate)
             else:
-                logger.debug("Ignoring non-NIM or undiscovered fallback model %r", candidate)
+                logger.debug(
+                    "Ignoring non-NIM or undiscovered fallback model %r", candidate
+                )
             if len(candidates) >= self._max_attempts:
                 break
         return strategy, candidates
@@ -180,7 +190,9 @@ class AdaptiveFailoverEngine(InferenceEngine):
                     raise
                 last_error = exc
 
-        logger.error("All configured NIM fallback models failed: %s", ", ".join(attempted))
+        logger.error(
+            "All configured NIM fallback models failed: %s", ", ".join(attempted)
+        )
         raise last_error
 
     async def stream(

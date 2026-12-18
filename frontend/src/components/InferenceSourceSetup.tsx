@@ -292,7 +292,7 @@ export function CustomEndpointSetup({
             required
             value={model}
             onChange={(event) => setModel(event.target.value)}
-            placeholder="qwen2.5-7b-instruct"
+            placeholder={engine === 'nim' ? 'Model ID from NVIDIA Build' : 'qwen2.5-7b-instruct'}
             className="block w-full mt-1.5 px-3 py-2 rounded-lg text-sm outline-none"
             style={fieldStyle}
           />
@@ -302,10 +302,19 @@ export function CustomEndpointSetup({
           <select
             aria-label="Server type"
             value={engine}
-            onChange={(event) => setEngine(event.target.value)}
+            onChange={(event) => {
+              const nextEngine = event.target.value;
+              setEngine(nextEngine);
+              if (nextEngine === 'nim') {
+                setHost('https://integrate.api.nvidia.com');
+              } else if (host === 'https://integrate.api.nvidia.com') {
+                setHost('http://localhost:1234/v1');
+              }
+            }}
             className="block w-full mt-1.5 px-3 py-2 rounded-lg text-sm outline-none"
             style={fieldStyle}
           >
+            <option value="nim">NVIDIA NIM</option>
             <option value="lmstudio">LM Studio</option>
             <option value="vllm">vLLM</option>
             <option value="sglang">SGLang</option>
@@ -314,10 +323,11 @@ export function CustomEndpointSetup({
           </select>
         </label>
         <label className="text-xs font-medium" style={{ color: 'var(--color-text-secondary)' }}>
-          API key (optional)
+          {engine === 'nim' ? 'NVIDIA API Key' : 'API key (optional)'}
           <input
-            aria-label="API key"
+            aria-label={engine === 'nim' ? 'NVIDIA API Key' : 'API key'}
             type="password"
+            required={engine === 'nim'}
             value={apiKey}
             onChange={(event) => setApiKey(event.target.value)}
             autoComplete="off"
@@ -328,7 +338,7 @@ export function CustomEndpointSetup({
         {error && <SetupError message={error} />}
         <button
           type="submit"
-          disabled={busy || !host.trim() || !model.trim()}
+          disabled={busy || !host.trim() || !model.trim() || (engine === 'nim' && !apiKey.trim())}
           className="w-full py-3 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
           style={{ background: 'var(--color-accent)', color: 'white' }}
         >
