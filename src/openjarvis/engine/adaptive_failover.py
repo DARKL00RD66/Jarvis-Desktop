@@ -16,10 +16,10 @@ logger = logging.getLogger(__name__)
 
 _RETRYABLE_STATUS_CODES = frozenset({402, 404, 408, 425, 429, 500, 502, 503, 504})
 _QUALITY_TASK_PATTERN = re.compile(
-    r"\b(programar|programa[cç][aã]o|c[oó]digo|desenvolv(?:er|imento)|"
-    r"depurar|debug(?:ar)?|bug|projeto|projetos|arquitetura|implementar|"
-    r"refatorar|plugin|software|script|compilar|programming|coding|"
-    r"development|debug|codebase|project|architecture|implement|refactor)\b",
+    r"\b(program\w*|c[oó]digo\w*|desenvolv\w*|depur\w*|debug\w*|"
+    r"bug\w*|projet\w*|arquitetur\w*|architectur\w*|implemen\w*|"
+    r"refator\w*|refactor\w*|plugin\w*|software|script\w*|compil\w*|"
+    r"code\w*|develop\w*|project\w*)\b",
     re.IGNORECASE,
 )
 

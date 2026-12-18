@@ -72,6 +72,25 @@ def _adapter(engine):
     return AdaptiveFailoverEngine(engine, config, primary_model="primary")
 
 
+def test_task_classifier_recognizes_conjugated_development_terms():
+    from openjarvis.engine.adaptive_failover import _is_quality_task
+
+    assert _is_quality_task(
+        [Message(role=Role.USER, content="Estou programando um aplicativo.")]
+    )
+    assert _is_quality_task(
+        [Message(role=Role.USER, content="Vamos depurando esse erro.")]
+    )
+
+
+def test_task_classifier_keeps_short_conversation_in_quick_mode():
+    from openjarvis.engine.adaptive_failover import _is_quality_task
+
+    assert not _is_quality_task(
+        [Message(role=Role.USER, content="Olá, tudo bem?")]
+    )
+
+
 def test_simple_conversation_uses_quick_fallback():
     engine = FakeNIMEngine({"primary": _rate_limited()})
     result = _adapter(engine).generate(
@@ -106,7 +125,9 @@ def test_quality_task_downgrades_to_quick_only_after_quality_fails():
 
 
 def test_authentication_error_does_not_trigger_fallback():
-    request = httpx.Request("POST", "https://integrate.api.nvidia.com/v1/chat/completions")
+    request = httpx.Request(
+        "POST", "https://integrate.api.nvidia.com/v1/chat/completions"
+    )
     response = httpx.Response(401, request=request)
     engine = FakeNIMEngine({
         "primary": httpx.HTTPStatusError(
