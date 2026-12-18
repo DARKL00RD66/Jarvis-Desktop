@@ -68,3 +68,15 @@ The Rust crate added in this branch is a deterministic policy layer only.
 It does not yet capture the screen, listen to the microphone, speak, click,
 type, monitor Windows, or call NVIDIA. Those integrations will be added and
 tested in separate steps.
+
+
+## Adaptive model selection
+
+- Simple conversation and quick tasks use the ordered quick-fallback list (A).
+- Programming, development, and high-complexity tasks use the ordered
+  quality-fallback list first (B), then may downgrade to the quick list.
+- Fallback is limited to explicitly configured NVIDIA NIM model IDs. Add only
+  NVIDIA Build Free Endpoint IDs unless paid inference is separately approved.
+- A stream can fail over only before any chunk has been delivered. After that,
+  the error is surfaced instead of replaying a partial answer or tool call.
+- Authentication failures do not trigger model switching.

@@ -647,6 +647,7 @@ export function SettingsPage() {
             </div>
             <SettingRow label="Cloud providers" description="Green dot means API key is configured">
               <div className="flex flex-wrap gap-3">
+                <CloudProviderStatus label="NVIDIA NIM" keyName="NIM_API_KEY" />
                 <CloudProviderStatus label="OpenAI" keyName="OPENAI_API_KEY" />
                 <CloudProviderStatus label="Anthropic" keyName="ANTHROPIC_API_KEY" />
                 <CloudProviderStatus label="Google" keyName="GEMINI_API_KEY" />
@@ -658,6 +659,9 @@ export function SettingsPage() {
 
           {/* API Keys */}
           <Section title="API Keys">
+            <SettingRow label="NVIDIA NIM" description="NVIDIA Build model endpoints. Store your private API key here.">
+              <ApiKeyInput keyName="NIM_API_KEY" placeholder="nvapi-..." toolName="nvidia_nim" />
+            </SettingRow>
             <SettingRow label="OpenAI" description="GPT-4, GPT-3.5, etc.">
               <ApiKeyInput keyName="OPENAI_API_KEY" placeholder="sk-..." />
             </SettingRow>

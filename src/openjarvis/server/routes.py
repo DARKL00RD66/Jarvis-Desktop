@@ -1376,42 +1376,79 @@ async def reload_cloud_engine(request: Request):
                             val = val[1:-1]
                     os.environ[k.strip()] = val
 
-    # Try to build a fresh CloudEngine.
-    try:
-        from openjarvis.engine.cloud import CloudEngine
-        from openjarvis.engine.multi import MultiEngine
+    # Refresh hosted engines independently. NVIDIA NIM has its own engine
+    # and remains usable even when no OpenAI-compatible CloudEngine key exists.
+    from openjarvis.engine.multi import MultiEngine
 
-        cloud = CloudEngine()
-        if not cloud.health():
-            return {
-                "status": "no_cloud",
-                "message": "No cloud models available (check API keys)",
-            }
-    except Exception as exc:
-        return {"status": "error", "message": str(exc)}
+    replacements: list[tuple[str, Any]] = []
+    errors: list[str] = []
 
-    # Locate the innermost engine, working through InstrumentedEngine layers.
+    cloud_key_names = (
+        "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY",
+        "GOOGLE_API_KEY", "OPENROUTER_API_KEY", "MINIMAX_API_KEY",
+        "ATLASCLOUD_API_KEY",
+    )
+    if any(os.environ.get(name) for name in cloud_key_names):
+        try:
+            from openjarvis.engine.cloud import CloudEngine
+
+            cloud = CloudEngine()
+            if cloud.health():
+                replacements.append(("cloud", cloud))
+            else:
+                cloud.close()
+        except Exception as exc:
+            errors.append(f"Cloud engine: {exc}")
+
+    if os.environ.get("NIM_API_KEY"):
+        try:
+            from openjarvis.core.config import load_config
+            from openjarvis.engine.nim import NIMEngine
+
+            nim = NIMEngine(host=load_config().engine.nim.host or None)
+            if nim.health():
+                replacements.append(("nim", nim))
+            else:
+                nim.close()
+                errors.append("NVIDIA NIM did not pass its health check")
+        except Exception as exc:
+            errors.append(f"NVIDIA NIM: {exc}")
+
+    # Locate the MultiEngine beneath optional telemetry/security/failover layers.
     outer = request.app.state.engine
     inner = getattr(outer, "_inner", outer)
+    probe = inner
+    visited: set[int] = set()
+    while probe is not None and id(probe) not in visited:
+        visited.add(id(probe))
+        if isinstance(probe, MultiEngine):
+            break
+        probe = getattr(probe, "_inner", None)
 
-    if isinstance(inner, MultiEngine):
-        # Replace or insert the cloud entry in the existing MultiEngine.
-        new_engines = [(k, e) for k, e in inner._engines if k != "cloud"]
-        new_engines.append(("cloud", cloud))
-        inner._engines = new_engines
-        inner._refresh_map()
+    if isinstance(probe, MultiEngine):
+        probe._engines = [
+            (key, engine) for key, engine in probe._engines
+            if key not in {"cloud", "nim"}
+        ] + replacements
+        probe._refresh_map()
     else:
-        # Wrap the existing engine (which may be security-wrapped) with a new
-        # MultiEngine that includes the cloud engine.
-        engine_name = getattr(request.app.state, "engine_name", "local")
-        new_multi = MultiEngine([(engine_name, inner), ("cloud", cloud)])
+        new_multi = MultiEngine(
+            [(getattr(request.app.state, "engine_name", "local"), inner)]
+            + replacements
+        )
         if hasattr(outer, "_inner"):
             outer._inner = new_multi
         else:
             request.app.state.engine = new_multi
         request.app.state.engine_name = "multi"
 
-    return {"status": "ok", "message": "Cloud engine reloaded"}
+    if errors:
+        return {
+            "status": "partial",
+            "message": "Inference engines refreshed with warnings",
+            "warnings": errors,
+        }
+    return {"status": "ok", "message": "Inference engines reloaded"}
 
 
 @router.get("/v1/savings")

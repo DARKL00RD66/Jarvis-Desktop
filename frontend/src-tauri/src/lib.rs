@@ -2176,6 +2176,7 @@ const SECURE_KEY_SERVICE: &str = "OpenJarvis Cloud Keys";
 // overwrite an existing <ENGINE>_API_KEY while setup can still be cancelled.
 const PENDING_INFERENCE_API_KEY: &str = "OPENJARVIS_PENDING_INFERENCE_API_KEY";
 const MANAGED_CLOUD_KEY_NAMES: &[&str] = &[
+    "NIM_API_KEY",
     "OPENAI_API_KEY",
     "ANTHROPIC_API_KEY",
     "GEMINI_API_KEY",
