@@ -110,7 +110,7 @@ def test_update_rejects_models_not_served_by_nvidia_nim(tmp_path, monkeypatch):
     )
 
     assert response.status_code == 422
-    assert "not provided by NVIDIA NIM" in response.json()["detail"]
+    assert "not recognized as a model provided by the configured NVIDIA NIM" in response.json()["detail"]
 
 
 def test_update_rejects_invalid_model_identifiers():
@@ -140,3 +140,33 @@ def test_update_rejects_too_many_fallback_attempts():
     )
 
     assert response.status_code == 422
+
+
+def test_update_does_not_trigger_remote_model_discovery(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "openjarvis.core.paths.get_config_path",
+        lambda: tmp_path / "config.toml",
+    )
+    config = JarvisConfig()
+    inner = FakeInferenceEngine()
+
+    def unexpected_discovery():
+        raise AssertionError("Settings save must not make a remote discovery request")
+
+    inner.list_models = unexpected_discovery
+    engine = AdaptiveFailoverEngine(
+        inner, config.intelligence, primary_model="primary-model"
+    )
+    client = TestClient(
+        create_app(engine, "primary-model", engine_name="adaptive_failover", config=config)
+    )
+
+    response = client.put(
+        "/api/model-routing",
+        json={
+            "quick_fallback_models": ["quick-model"],
+            "quality_fallback_models": ["quality-model"],
+        },
+    )
+
+    assert response.status_code == 200

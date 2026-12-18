@@ -55,34 +55,46 @@ def _get_config(request: Request):
     return config
 
 
-def _validate_nim_candidates(engine, candidates: List[str]) -> None:
-    if not candidates:
-        return
-    try:
-        from openjarvis.server.routes import _engine_key_for_model
+def _cached_engine_key(engine, model_id: str) -> str | None:
+    """Resolve model ownership without triggering remote model discovery.
 
-        available = set(engine.list_models())
-        for model_id in candidates:
-            if model_id not in available:
-                raise HTTPException(
-                    status_code=422,
-                    detail=(
-                        f"{model_id!r} is not currently advertised by the configured "
-                        "inference engine. Check the model ID and NVIDIA NIM connection."
-                    ),
-                )
-            if _engine_key_for_model(engine, model_id) != "nim":
-                raise HTTPException(
-                    status_code=422,
-                    detail=f"{model_id!r} is not provided by NVIDIA NIM.",
-                )
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(
-            status_code=503,
-            detail=f"Could not validate NVIDIA NIM models: {exc}",
-        ) from exc
+    MultiEngine populates its ownership map during startup. Reading that cache
+    keeps this settings endpoint responsive; it must not make a slow network
+    call merely because a user opened or saved Settings.
+    """
+    current = engine
+    visited: set[int] = set()
+    while current is not None and id(current) not in visited:
+        visited.add(id(current))
+        engine_id = str(getattr(current, "engine_id", "")).lower()
+        if engine_id == "adaptive_failover":
+            current = getattr(current, "_inner", None)
+            continue
+
+        model_key_map = getattr(current, "_model_key_map", None)
+        if isinstance(model_key_map, dict):
+            owner = model_key_map.get(model_id)
+            return str(owner).lower() if owner is not None else None
+
+        if engine_id == "nim":
+            return "nim"
+        current = getattr(current, "_inner", None) or getattr(
+            current, "_engine", None
+        )
+    return None
+
+
+def _validate_nim_candidates(engine, candidates: List[str]) -> None:
+    for model_id in candidates:
+        if _cached_engine_key(engine, model_id) != "nim":
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"{model_id!r} is not recognized as a model provided by "
+                    "the configured NVIDIA NIM engine. Check its exact ID and "
+                    "make sure NIM model discovery completed successfully."
+                ),
+            )
 
 
 def _persist_settings(config, payload: ModelRoutingUpdate) -> None:
@@ -198,4 +210,4 @@ def update_model_routing_settings(payload: ModelRoutingUpdate, request: Request)
     }
 
 
-__all__ = ["router", "ModelRoutingUpdate"]
+__all__ = ["router", "ModelRoutingUpdate", "_cached_engine_key"]
