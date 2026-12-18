@@ -109,10 +109,12 @@ class AdaptiveFailoverEngine(InferenceEngine):
                     return str(key).lower()
             if str(getattr(current, "engine_id", "")).lower() == "nim":
                 return "nim"
-            current = getattr(current, "_inner", None)
+            current = getattr(current, "_inner", None) or getattr(current, "_engine", None)
         return None
 
-    def _configured_candidates(self, messages: Sequence[Any]) -> tuple[str, List[str]]:
+    def _configured_candidates(
+        self, messages: Sequence[Any], primary_model: str | None = None
+    ) -> tuple[str, List[str]]:
         strategy = "quality" if _is_quality_task(messages) else "quick"
         configured = list(self._quality_models)
         if strategy == "quick":
@@ -120,11 +122,12 @@ class AdaptiveFailoverEngine(InferenceEngine):
         elif self._quality_to_quick:
             configured.extend(self._quick_models)
 
-        if self._engine_key_for(self._primary_model) != "nim":
+        primary_model = primary_model or self._primary_model
+        if self._max_attempts <= 0 or self._engine_key_for(primary_model) != "nim":
             return strategy, []
 
         candidates: List[str] = []
-        seen = {self._primary_model}
+        seen = {primary_model}
         for item in configured:
             if not isinstance(item, str):
                 continue

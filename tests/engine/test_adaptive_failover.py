@@ -140,3 +140,11 @@ async def test_stream_never_restarts_after_partial_output():
             tokens.append(token)
     assert tokens == ["partial"]
     assert engine.calls == ["primary"]
+
+
+
+def test_server_model_owner_lookup_unwraps_adaptive_engine():
+    from openjarvis.server.routes import _engine_key_for_model
+
+    engine = _adapter(FakeNIMEngine())
+    assert _engine_key_for_model(engine, "primary") == "nim"
