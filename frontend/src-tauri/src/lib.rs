@@ -509,6 +509,65 @@ impl NotificationRuntime {
 
 type SharedNotificationRuntime = Arc<StdMutex<NotificationRuntime>>;
 
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WakeWordPreferences {
+    enabled: bool,
+}
+
+impl Default for WakeWordPreferences {
+    fn default() -> Self {
+        Self { enabled: false }
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+struct WakeWordHealth {
+    listening: bool,
+    last_error: Option<String>,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WakeWordStatusPayload {
+    supported: bool,
+    enabled: bool,
+    listening: bool,
+    phrase: String,
+    last_error: Option<String>,
+}
+
+#[cfg(target_os = "windows")]
+type WakeWordService = wake_word_monitor::WakeWordMonitor;
+#[cfg(not(target_os = "windows"))]
+type WakeWordService = ();
+
+struct WakeWordRuntime {
+    preferences: WakeWordPreferences,
+    monitor: Option<WakeWordService>,
+    health: Arc<StdMutex<WakeWordHealth>>,
+}
+
+impl Default for WakeWordRuntime {
+    fn default() -> Self {
+        Self {
+            preferences: WakeWordPreferences::default(),
+            monitor: None,
+            health: Arc::new(StdMutex::new(WakeWordHealth::default())),
+        }
+    }
+}
+
+type SharedWakeWordRuntime = Arc<StdMutex<WakeWordRuntime>>;
+
+const JARVIS_WAKE_WORD: &str = "Hey Jarvis";
+const JARVIS_WAKE_MODEL: &[u8] =
+    include_bytes!("../resources/wakeword/hey_jarvis.tflite");
+const JARVIS_WAKE_CONFIG: &str =
+    include_str!("../resources/wakeword/hey_jarvis.json");
+
+
+
 #[cfg(target_os = "windows")]
 type SharedWindowsEventMonitor = Arc<StdMutex<Option<windows_event_monitor::WindowsEventMonitor>>>;
 #[cfg(not(target_os = "windows"))]
@@ -564,6 +623,247 @@ fn stop_windows_event_monitor(monitor: &SharedWindowsEventMonitor) {
 
 #[cfg(not(target_os = "windows"))]
 fn stop_windows_event_monitor(_monitor: &SharedWindowsEventMonitor) {}
+
+fn wake_word_preferences_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| format!("Could not resolve Jarvis AI settings folder: {error}"))?;
+    Ok(config_dir.join("wake-word-preferences.json"))
+}
+
+fn load_wake_word_preferences(app: &tauri::AppHandle) -> WakeWordPreferences {
+    let Ok(path) = wake_word_preferences_path(app) else {
+        return WakeWordPreferences::default();
+    };
+    let Ok(contents) = std::fs::read(path) else {
+        return WakeWordPreferences::default();
+    };
+    serde_json::from_slice(&contents).unwrap_or_default()
+}
+
+fn save_wake_word_preferences(
+    app: &tauri::AppHandle,
+    preferences: &WakeWordPreferences,
+) -> Result<(), String> {
+    let path = wake_word_preferences_path(app)?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| "Could not resolve Jarvis AI settings folder.".to_string())?;
+    std::fs::create_dir_all(parent)
+        .map_err(|error| format!("Could not create Jarvis AI settings folder: {error}"))?;
+    let contents = serde_json::to_vec_pretty(preferences)
+        .map_err(|error| format!("Could not encode wake-word preferences: {error}"))?;
+    std::fs::write(path, contents)
+        .map_err(|error| format!("Could not save wake-word preferences: {error}"))
+}
+
+#[cfg(target_os = "windows")]
+fn ensure_wake_word_assets(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| format!("Could not resolve Jarvis AI settings folder: {error}"))?;
+    let model_dir = config_dir.join("wake-word");
+    std::fs::create_dir_all(&model_dir)
+        .map_err(|error| format!("Could not create the wake-word model folder: {error}"))?;
+
+    let model_path = model_dir.join("hey_jarvis.tflite");
+    let current_model = std::fs::read(&model_path).ok();
+    if current_model.as_deref() != Some(JARVIS_WAKE_MODEL) {
+        let temporary_model = model_dir.join("hey_jarvis.tflite.tmp");
+        std::fs::write(&temporary_model, JARVIS_WAKE_MODEL)
+            .map_err(|error| format!("Could not install the Hey Jarvis model: {error}"))?;
+        std::fs::rename(&temporary_model, &model_path)
+            .map_err(|error| format!("Could not activate the Hey Jarvis model: {error}"))?;
+    }
+
+    let config_path = model_dir.join("hey_jarvis.json");
+    if std::fs::read_to_string(&config_path).ok().as_deref() != Some(JARVIS_WAKE_CONFIG) {
+        let temporary_config = model_dir.join("hey_jarvis.json.tmp");
+        std::fs::write(&temporary_config, JARVIS_WAKE_CONFIG)
+            .map_err(|error| format!("Could not install the Hey Jarvis model settings: {error}"))?;
+        std::fs::rename(&temporary_config, &config_path)
+            .map_err(|error| format!("Could not activate the Hey Jarvis model settings: {error}"))?;
+    }
+
+    Ok(config_path)
+}
+
+#[cfg(target_os = "windows")]
+fn start_wake_word_monitor(
+    app: &tauri::AppHandle,
+    runtime: &SharedWakeWordRuntime,
+) -> Result<(), String> {
+    let mut guard = runtime
+        .lock()
+        .map_err(|_| "Wake-word settings are unavailable.".to_string())?;
+    if !guard.preferences.enabled {
+        return Ok(());
+    }
+
+    if guard
+        .monitor
+        .as_ref()
+        .is_some_and(|monitor| !monitor.is_finished())
+    {
+        return Ok(());
+    }
+
+    if let Some(mut previous) = guard.monitor.take() {
+        previous.stop();
+    }
+
+    let config_path = ensure_wake_word_assets(app)?;
+    let health = guard.health.clone();
+    if let Ok(mut state) = health.lock() {
+        state.listening = true;
+        state.last_error = None;
+    }
+
+    let app_handle = app.clone();
+    let event_health = health.clone();
+    let monitor = match wake_word_monitor::WakeWordMonitor::start(config_path, move |event| {
+        match event {
+            wake_word_monitor::WakeWordEvent::Detected { probability } => {
+                if let Ok(mut state) = event_health.lock() {
+                    state.listening = false;
+                    state.last_error = None;
+                }
+                show_windows_widget_with_wake(&app_handle);
+                let _ = app_handle.emit(
+                    "jarvis://wake-word-detected",
+                    serde_json::json!({
+                        "phrase": JARVIS_WAKE_WORD,
+                        "confidence": probability,
+                    }),
+                );
+            }
+            wake_word_monitor::WakeWordEvent::Failed(error) => {
+                if let Ok(mut state) = event_health.lock() {
+                    state.listening = false;
+                    state.last_error = Some(error.clone());
+                }
+                eprintln!("Jarvis AI wake-word monitor stopped: {error}");
+            }
+        }
+    }) {
+        Ok(monitor) => monitor,
+        Err(error) => {
+            if let Ok(mut state) = health.lock() {
+                state.listening = false;
+                state.last_error = Some(error.clone());
+            }
+            return Err(error);
+        }
+    };
+
+    guard.monitor = Some(monitor);
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn start_wake_word_monitor(
+    _app: &tauri::AppHandle,
+    runtime: &SharedWakeWordRuntime,
+) -> Result<(), String> {
+    let enabled = runtime
+        .lock()
+        .map_err(|_| "Wake-word settings are unavailable.".to_string())?
+        .preferences
+        .enabled;
+    if enabled {
+        Err("Wake-word listening is currently available on Windows only.".into())
+    } else {
+        Ok(())
+    }
+}
+
+fn stop_wake_word_monitor(runtime: &SharedWakeWordRuntime) {
+    let (mut monitor, health) = match runtime.lock() {
+        Ok(mut guard) => (guard.monitor.take(), guard.health.clone()),
+        Err(_) => return,
+    };
+    if let Ok(mut state) = health.lock() {
+        state.listening = false;
+    }
+    if let Some(ref mut service) = monitor {
+        service.stop();
+    }
+}
+
+fn wake_word_status(runtime: &SharedWakeWordRuntime) -> Result<WakeWordStatusPayload, String> {
+    let guard = runtime
+        .lock()
+        .map_err(|_| "Wake-word settings are unavailable.".to_string())?;
+    let health = guard
+        .health
+        .lock()
+        .map_err(|_| "Wake-word status is unavailable.".to_string())?;
+    Ok(WakeWordStatusPayload {
+        supported: cfg!(target_os = "windows"),
+        enabled: guard.preferences.enabled,
+        listening: health.listening,
+        phrase: JARVIS_WAKE_WORD.to_string(),
+        last_error: health.last_error.clone(),
+    })
+}
+
+#[tauri::command]
+fn get_wake_word_status(
+    runtime: State<'_, SharedWakeWordRuntime>,
+) -> Result<WakeWordStatusPayload, String> {
+    wake_word_status(runtime.inner())
+}
+
+#[tauri::command]
+fn set_wake_word_enabled(
+    app: tauri::AppHandle,
+    runtime: State<'_, SharedWakeWordRuntime>,
+    enabled: bool,
+) -> Result<WakeWordStatusPayload, String> {
+    if enabled && !cfg!(target_os = "windows") {
+        return Err("Wake-word listening is currently available on Windows only.".into());
+    }
+
+    let preferences = WakeWordPreferences { enabled };
+    save_wake_word_preferences(&app, &preferences)?;
+    {
+        let mut guard = runtime
+            .lock()
+            .map_err(|_| "Wake-word settings are unavailable.".to_string())?;
+        guard.preferences = preferences;
+    }
+
+    if enabled {
+        if let Err(error) = start_wake_word_monitor(&app, runtime.inner()) {
+            let rollback = WakeWordPreferences { enabled: false };
+            let _ = save_wake_word_preferences(&app, &rollback);
+            if let Ok(mut guard) = runtime.lock() {
+                guard.preferences = rollback;
+            }
+            return Err(error);
+        }
+    } else {
+        stop_wake_word_monitor(runtime.inner());
+    }
+
+    wake_word_status(runtime.inner())
+}
+
+#[tauri::command]
+fn pause_wake_word_monitor(runtime: State<'_, SharedWakeWordRuntime>) -> Result<(), String> {
+    stop_wake_word_monitor(runtime.inner());
+    Ok(())
+}
+
+#[tauri::command]
+fn resume_wake_word_monitor(
+    app: tauri::AppHandle,
+    runtime: State<'_, SharedWakeWordRuntime>,
+) -> Result<(), String> {
+    start_wake_word_monitor(&app, runtime.inner())
+}
 
 fn notification_preferences_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     let config_dir = app
@@ -3521,7 +3821,11 @@ async fn get_overlay_conversation() -> Result<String, String> {
 static WINDOWS_WIDGET_CREATE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(target_os = "windows")]
-fn create_windows_widget(app: &tauri::AppHandle, initial_notice: Option<ProactiveNoticePayload>) {
+fn create_windows_widget(
+    app: &tauri::AppHandle,
+    initial_notice: Option<ProactiveNoticePayload>,
+    initial_wake: bool,
+) {
     let app_handle = app.clone();
     std::thread::spawn(move || {
         let _guard = WINDOWS_WIDGET_CREATE_LOCK
@@ -3533,23 +3837,27 @@ fn create_windows_widget(app: &tauri::AppHandle, initial_notice: Option<Proactiv
             return;
         }
 
-        let widget_url = if let Some(notice) = initial_notice.as_ref() {
+        let mut query = Vec::new();
+        if let Some(notice) = initial_notice.as_ref() {
             match serde_json::to_string(notice) {
-                Ok(payload) => WebviewUrl::App(
-                    format!(
-                        "jarvis-widget.html?notice={}",
-                        encode_query_component(&payload)
-                    )
-                    .into(),
-                ),
+                Ok(payload) => query.push(format!(
+                    "notice={}",
+                    encode_query_component(&payload)
+                )),
                 Err(error) => {
                     eprintln!("Could not encode Jarvis AI notice for the widget: {error}");
-                    WebviewUrl::App("jarvis-widget.html".into())
                 }
             }
+        }
+        if initial_wake {
+            query.push("wake=1".to_string());
+        }
+        let widget_path = if query.is_empty() {
+            "jarvis-widget.html".to_string()
         } else {
-            WebviewUrl::App("jarvis-widget.html".into())
+            format!("jarvis-widget.html?{}", query.join("&"))
         };
+        let widget_url = WebviewUrl::App(widget_path.into());
 
         let result = WebviewWindowBuilder::new(&app_handle, "widget", widget_url)
             .title("Jarvis AI")
@@ -3591,7 +3899,7 @@ fn show_windows_widget(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("widget") {
         show_existing_windows_widget(&window);
     } else {
-        create_windows_widget(app, None);
+        create_windows_widget(app, None, false);
     }
 }
 
@@ -3606,7 +3914,19 @@ fn show_windows_widget_with_notice(app: &tauri::AppHandle, notice: &ProactiveNot
             let _ = window.eval(&script);
         }
     } else {
-        create_windows_widget(app, Some(notice.clone()));
+        create_windows_widget(app, Some(notice.clone()), false);
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn show_windows_widget_with_wake(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("widget") {
+        show_existing_windows_widget(&window);
+        let _ = window.eval(
+            "window.dispatchEvent(new Event('jarvis-widget-wake-detected'))",
+        );
+    } else {
+        create_windows_widget(app, None, true);
     }
 }
 
@@ -3636,7 +3956,7 @@ fn toggle_windows_widget(app: &tauri::AppHandle) {
             show_existing_windows_widget(&window);
         }
     } else {
-        create_windows_widget(app, None);
+        create_windows_widget(app, None, false);
     }
 }
 
@@ -3920,6 +4240,10 @@ pub fn run() {
     let windows_event_monitor: SharedWindowsEventMonitor = Arc::new(StdMutex::new(None));
     let setup_event_monitor = windows_event_monitor.clone();
     let exit_event_monitor = windows_event_monitor.clone();
+    let wake_word_runtime: SharedWakeWordRuntime =
+        Arc::new(StdMutex::new(WakeWordRuntime::default()));
+    let setup_wake_word_runtime = wake_word_runtime.clone();
+    let exit_wake_word_runtime = wake_word_runtime.clone();
 
     let boot_backend_ref = backend.clone();
     let boot_status_ref = status.clone();
@@ -3929,6 +4253,7 @@ pub fn run() {
         .manage(status.clone())
         .manage(notification_policy.clone())
         .manage(windows_event_monitor.clone())
+        .manage(wake_word_runtime.clone())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -3976,6 +4301,20 @@ pub fn run() {
                     &setup_event_monitor,
                 ) {
                     eprintln!("Jarvis AI Windows event monitoring is unavailable: {error}");
+                }
+            }
+
+            let saved_wake_word_preferences = load_wake_word_preferences(app.handle());
+            let wake_word_enabled = saved_wake_word_preferences.enabled;
+            if let Ok(mut runtime) = setup_wake_word_runtime.lock() {
+                runtime.preferences = saved_wake_word_preferences;
+            }
+            if wake_word_enabled {
+                if let Err(error) = start_wake_word_monitor(
+                    app.handle(),
+                    &setup_wake_word_runtime,
+                ) {
+                    eprintln!("Jarvis AI wake-word listening is unavailable: {error}");
                 }
             }
 
@@ -4121,6 +4460,10 @@ pub fn run() {
             get_proactive_notification_preferences,
             set_proactive_notification_preferences,
             submit_notification_feedback,
+            get_wake_word_status,
+            set_wake_word_enabled,
+            pause_wake_word_monitor,
+            resume_wake_word_monitor,
             hide_overlay,
             get_overlay_conversation,
         ])
@@ -4129,6 +4472,7 @@ pub fn run() {
         .run(move |_app, event| {
             if let tauri::RunEvent::ExitRequested { .. } = event {
                 stop_windows_event_monitor(&exit_event_monitor);
+                stop_wake_word_monitor(&exit_wake_word_runtime);
                 let b = backend.clone();
                 tauri::async_runtime::spawn(async move {
                     b.lock().await.stop_all().await;
