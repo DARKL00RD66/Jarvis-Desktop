@@ -45,7 +45,8 @@ The upstream OpenJarvis project remains unchanged.
 - [x] Hide the Windows widget after two minutes without interaction; preserve drafts and active responses.
 - [x] Keep the widget visible during long main-window responses through a 30-second activity signal.
 - [x] Add a Rust notification intake pipeline with confidence thresholds, 15-minute deduplication, native desktop alerts, and widget presentation for important events.
-- [ ] Connect real Windows system-event sources (network, storage, application failures) to the notification pipeline.
+- [x] Subscribe to future Windows System/Application warnings and errors with the native Event Log push API; filter to known storage, DNS/network and application-failure event IDs.
+- [ ] Add additional Windows event providers only after validating their event IDs and false-positive behavior.
 - [x] Add Settings controls for enabling proactive notifications and adjusting the minimum confidence threshold; persist them in the app configuration folder.
 - [x] Add widget feedback buttons (useful, unnecessary, too frequent) that adjust and persist the confidence threshold.
 - [ ] Add more detailed notification history and feedback review controls.

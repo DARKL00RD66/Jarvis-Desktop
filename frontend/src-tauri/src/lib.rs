@@ -1,3 +1,6 @@
+#[cfg(target_os = "windows")]
+mod windows_event_monitor;
+
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
@@ -500,6 +503,63 @@ impl NotificationRuntime {
 }
 
 type SharedNotificationRuntime = Arc<StdMutex<NotificationRuntime>>;
+
+#[cfg(target_os = "windows")]
+type SharedWindowsEventMonitor =
+    Arc<StdMutex<Option<windows_event_monitor::WindowsEventMonitor>>>;
+#[cfg(not(target_os = "windows"))]
+type SharedWindowsEventMonitor = Arc<StdMutex<Option<()>>>;
+
+#[cfg(target_os = "windows")]
+fn start_windows_event_monitor(
+    app: &tauri::AppHandle,
+    runtime: SharedNotificationRuntime,
+    monitor: &SharedWindowsEventMonitor,
+) -> Result<(), String> {
+    let mut slot = monitor
+        .lock()
+        .map_err(|_| "Windows event monitor state is unavailable.".to_string())?;
+    if slot.is_some() {
+        return Ok(());
+    }
+
+    let app_handle = app.clone();
+    let event_runtime = runtime.clone();
+    let service = windows_event_monitor::WindowsEventMonitor::start(move |notice| {
+        let event = ReportObservedEventRequest {
+            key: notice.key,
+            title: notice.title,
+            summary: notice.summary,
+            priority: notice.priority,
+            confidence: notice.confidence,
+        };
+        if let Err(error) = dispatch_observed_event(&app_handle, &event_runtime, event) {
+            eprintln!("Jarvis AI could not process a Windows event notification: {error}");
+        }
+    })?;
+    *slot = Some(service);
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn start_windows_event_monitor(
+    _app: &tauri::AppHandle,
+    _runtime: SharedNotificationRuntime,
+    _monitor: &SharedWindowsEventMonitor,
+) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn stop_windows_event_monitor(monitor: &SharedWindowsEventMonitor) {
+    let service = monitor.lock().ok().and_then(|mut slot| slot.take());
+    if let Some(mut service) = service {
+        service.stop();
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn stop_windows_event_monitor(_monitor: &SharedWindowsEventMonitor) {}
 
 fn notification_preferences_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
     let config_dir = app
@@ -3624,6 +3684,7 @@ fn get_proactive_notification_preferences(
 fn set_proactive_notification_preferences(
     app: tauri::AppHandle,
     runtime: State<'_, SharedNotificationRuntime>,
+    monitor: State<'_, SharedWindowsEventMonitor>,
     enabled: bool,
     confidence_threshold: u8,
 ) -> Result<ProactiveNotificationPreferences, String> {
@@ -3636,11 +3697,20 @@ fn set_proactive_notification_preferences(
     };
     save_notification_preferences(&app, &preferences)?;
 
-    let mut guard = runtime
-        .lock()
-        .map_err(|_| "Notification preferences are unavailable.".to_string())?;
-    guard.policy.set_confidence_threshold(confidence_threshold);
-    guard.preferences = preferences.clone();
+    {
+        let mut guard = runtime
+            .lock()
+            .map_err(|_| "Notification preferences are unavailable.".to_string())?;
+        guard.policy.set_confidence_threshold(confidence_threshold);
+        guard.preferences = preferences.clone();
+    }
+
+    if enabled {
+        start_windows_event_monitor(&app, runtime.inner().clone(), monitor.inner())?;
+    } else {
+        stop_windows_event_monitor(monitor.inner());
+    }
+
     Ok(preferences)
 }
 
@@ -3672,10 +3742,9 @@ fn submit_notification_feedback(
     Ok(preferences.confidence_threshold)
 }
 
-#[tauri::command]
-fn report_observed_event(
-    app: tauri::AppHandle,
-    policy: State<'_, SharedNotificationRuntime>,
+fn dispatch_observed_event(
+    app: &tauri::AppHandle,
+    policy: &SharedNotificationRuntime,
     event: ReportObservedEventRequest,
 ) -> Result<ReportObservedEventResult, String> {
     let key = event.key.trim();
@@ -3729,7 +3798,7 @@ fn report_observed_event(
         NotificationDecision::Ignore => {}
         NotificationDecision::ShowQuietly => {
             #[cfg(target_os = "windows")]
-            dispatch_quiet_notice_to_visible_widget(&app, &notice);
+            dispatch_quiet_notice_to_visible_widget(app, &notice);
             let _ = app.emit("jarvis://proactive-notice", &notice);
         }
         NotificationDecision::Notify | NotificationDecision::NotifyAndSpeak => {
@@ -3749,7 +3818,7 @@ fn report_observed_event(
 
             #[cfg(target_os = "windows")]
             {
-                show_windows_widget_with_notice(&app, &notice);
+                show_windows_widget_with_notice(app, &notice);
                 widget_shown = true;
             }
             #[cfg(target_os = "macos")]
@@ -3772,6 +3841,18 @@ fn report_observed_event(
         notification_sent,
         widget_shown,
     })
+}
+
+
+}
+
+#[tauri::command]
+fn report_observed_event(
+    app: tauri::AppHandle,
+    policy: State<'_, SharedNotificationRuntime>,
+    event: ReportObservedEventRequest,
+) -> Result<ReportObservedEventResult, String> {
+    dispatch_observed_event(&app, policy.inner(), event)
 }
 
 #[tauri::command]
@@ -3830,6 +3911,10 @@ pub fn run() {
     let notification_policy: SharedNotificationRuntime = Arc::new(StdMutex::new(
         NotificationRuntime::new(ProactiveNotificationPreferences::default()),
     ));
+    let windows_event_monitor: SharedWindowsEventMonitor =
+        Arc::new(StdMutex::new(None));
+    let setup_event_monitor = windows_event_monitor.clone();
+    let exit_event_monitor = windows_event_monitor.clone();
 
     let boot_backend_ref = backend.clone();
     let boot_status_ref = status.clone();
@@ -3838,6 +3923,7 @@ pub fn run() {
         .manage(backend.clone())
         .manage(status.clone())
         .manage(notification_policy.clone())
+        .manage(windows_event_monitor.clone())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -3867,8 +3953,18 @@ pub fn run() {
         })
         .setup(move |app| {
             let saved_notification_preferences = load_notification_preferences(app.handle());
+            let notifications_enabled = saved_notification_preferences.enabled;
             if let Ok(mut runtime) = notification_policy.lock() {
                 *runtime = NotificationRuntime::new(saved_notification_preferences);
+            }
+            if notifications_enabled {
+                if let Err(error) = start_windows_event_monitor(
+                    app.handle(),
+                    notification_policy.clone(),
+                    &setup_event_monitor,
+                ) {
+                    eprintln!("Jarvis AI Windows event monitoring is unavailable: {error}");
+                }
             }
 
             // System tray
@@ -4025,6 +4121,7 @@ pub fn run() {
         .expect("error while building Jarvis AI Desktop")
         .run(move |_app, event| {
             if let tauri::RunEvent::ExitRequested { .. } = event {
+                stop_windows_event_monitor(&exit_event_monitor);
                 let b = backend.clone();
                 tauri::async_runtime::spawn(async move {
                     b.lock().await.stop_all().await;
