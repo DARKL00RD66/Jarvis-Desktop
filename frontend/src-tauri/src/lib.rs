@@ -4264,7 +4264,7 @@ fn inspect_desktop_window(_window_handle: isize) -> Result<Vec<serde_json::Value
 }
 #[cfg(target_os = "windows")]
 #[tauri::command]
-fn focus_desktop_element(
+async fn focus_desktop_element(
     app: tauri::AppHandle,
     window_handle: isize,
     element_index: usize,
@@ -4272,13 +4272,23 @@ fn focus_desktop_element(
     expected_automation_id: String,
     expected_control_type: i32,
 ) -> Result<(), String> {
-    let action = desktop_control::begin_action("Focusing desktop control")?;
-    let _ = emit_desktop_control_status(&app);
-    let result = desktop_automation::focus_element(window_handle, element_index, &expected_name, &expected_automation_id, expected_control_type, &action);
-    drop(action);
-    drop(action);
-    let _ = emit_desktop_control_status(&app);
-    result
+    tauri::async_runtime::spawn_blocking(move || {
+        let action = desktop_control::begin_action("Focusing desktop control")?;
+        let _ = emit_desktop_control_status(&app);
+        let result = desktop_automation::focus_element(
+            window_handle,
+            element_index,
+            &expected_name,
+            &expected_automation_id,
+            expected_control_type,
+            &action,
+        );
+        drop(action);
+        let _ = emit_desktop_control_status(&app);
+        result
+    })
+    .await
+    .map_err(|error| format!("Desktop action worker failed: {error}"))?
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -4293,9 +4303,10 @@ fn focus_desktop_element(
 ) -> Result<(), String> {
     Err("Desktop control is available on Windows only.".into())
 }
+
 #[cfg(target_os = "windows")]
 #[tauri::command]
-fn invoke_desktop_button(
+async fn invoke_desktop_button(
     app: tauri::AppHandle,
     window_handle: isize,
     element_index: usize,
@@ -4303,11 +4314,23 @@ fn invoke_desktop_button(
     expected_automation_id: String,
     expected_control_type: i32,
 ) -> Result<(), String> {
-    let action = desktop_control::begin_action("Activating desktop button")?;
-    let _ = emit_desktop_control_status(&app);
-    let result = desktop_automation::invoke_button(window_handle, element_index, &expected_name, &expected_automation_id, expected_control_type, &action);
-    let _ = emit_desktop_control_status(&app);
-    result
+    tauri::async_runtime::spawn_blocking(move || {
+        let action = desktop_control::begin_action("Activating desktop button")?;
+        let _ = emit_desktop_control_status(&app);
+        let result = desktop_automation::invoke_button(
+            window_handle,
+            element_index,
+            &expected_name,
+            &expected_automation_id,
+            expected_control_type,
+            &action,
+        );
+        drop(action);
+        let _ = emit_desktop_control_status(&app);
+        result
+    })
+    .await
+    .map_err(|error| format!("Desktop action worker failed: {error}"))?
 }
 
 #[cfg(not(target_os = "windows"))]
