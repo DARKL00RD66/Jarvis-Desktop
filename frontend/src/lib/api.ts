@@ -1388,6 +1388,31 @@ export async function getForegroundDesktopWindow(): Promise<DesktopWindowInfo | 
 }
 
 // ---------------------------------------------------------------------------
+// On-demand Windows UI Automation inspection (read-only)
+// ---------------------------------------------------------------------------
+
+export interface DesktopElementInfo {
+  name: string;
+  automation_id: string;
+  control_type: number;
+  control_type_name: string;
+  is_enabled: boolean;
+  is_offscreen: boolean;
+  is_password: boolean;
+  depth: number;
+}
+
+/** Inspect a bounded UI Automation subtree for a selected desktop window. */
+export async function inspectDesktopWindow(windowHandle: number): Promise<DesktopElementInfo[]> {
+  if (!isTauri()) return [];
+  if (!Number.isSafeInteger(windowHandle) || windowHandle <= 0) {
+    throw new Error('Invalid desktop window handle');
+  }
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<DesktopElementInfo[]>('inspect_desktop_window', { windowHandle });
+}
+
+// ---------------------------------------------------------------------------
 // Local wake-word listener (Windows desktop)
 // ---------------------------------------------------------------------------
 

@@ -1,4 +1,6 @@
 #[cfg(target_os = "windows")]
+mod desktop_automation;
+#[cfg(target_os = "windows")]
 mod desktop_windows;
 #[cfg(target_os = "windows")]
 mod wake_word_monitor;
@@ -4223,6 +4225,22 @@ fn get_foreground_desktop_window() -> Result<Option<serde_json::Value>, String> 
     Ok(None)
 }
 
+#[cfg(target_os = "windows")]
+#[tauri::command]
+fn inspect_desktop_window(
+    window_handle: isize,
+) -> Result<Vec<desktop_automation::DesktopElement>, String> {
+    desktop_automation::inspect_window(window_handle)
+}
+
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+fn inspect_desktop_window(
+    _window_handle: isize,
+) -> Result<Vec<serde_json::Value>, String> {
+    Ok(Vec::new())
+}
+
 // App entry point
 // ---------------------------------------------------------------------------
 
@@ -4492,6 +4510,7 @@ pub fn run() {
             resume_wake_word_monitor,
             get_desktop_windows,
             get_foreground_desktop_window,
+            inspect_desktop_window,
             hide_overlay,
             get_overlay_conversation,
         ])

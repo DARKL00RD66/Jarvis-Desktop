@@ -4,14 +4,14 @@ Last updated: 2026-12-19
 
 This is an implementation estimate, not a release-readiness claim.
 
-## Overall completion: 24%
+## Overall completion: 27%
 
 | Area | Estimate | State |
 |---|---:|---|
 | Existing desktop foundation and chat | 100% | Existing foundation |
 | Voice pipeline and wake-word integration | 65% | Implemented, awaiting complete Windows CI validation and device testing |
-| Shared desktop observation | 15% | First native window inventory API added |
-| UI Automation and semantic control | 0% | Not implemented |
+| Shared desktop observation | 30% | Native window inventory and bounded on-demand UIA inspection added |
+| UI Automation and semantic control | 20% | Read-only element discovery added; actions not implemented |
 | Keyboard and pointer actions | 0% | Not implemented |
 | File and application operations | 0% | Not implemented |
 | AI action planning and cancellation | 10% | Architecture specified; runtime controller not implemented |

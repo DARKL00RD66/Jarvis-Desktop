@@ -9,7 +9,7 @@ Jarvis operates in the user's existing, interactive Windows desktop session. It 
 The native desktop-control layer belongs in the Tauri/Rust process and is Windows-first:
 
 1. **Observe** — capture the active display/window and enumerate visible windows. Keep capture on demand rather than polling continuously to limit CPU, memory and privacy exposure.
-2. **Understand** — use Windows UI Automation (UIA) to inspect accessible controls, names, roles, values and supported control patterns. Use screenshots/vision only when UIA cannot expose enough context.
+2. **Understand** — use Windows UI Automation (UIA) to inspect accessible controls, names, roles, values and supported control patterns. The first implementation is read-only, inspects a selected window on demand, and caps traversal depth and element count. Use screenshots/vision only when UIA cannot expose enough context.
 3. **Act** — prefer UIA control patterns (invoke, set value, select, expand/collapse) over simulated input. Use native keyboard/pointer input only when necessary, with explicit bounds and a cancellable action queue.
 4. **Files and apps** — provide narrow native commands for opening an application and listing/reading/writing/moving files. Validate paths and keep destructive operations behind a confirmation step.
 5. **Orchestration** — the AI converts the user's request into a plan of typed actions. Rust validates every action, reports progress, and supports a global stop command.
@@ -27,7 +27,8 @@ The native desktop-control layer belongs in the Tauri/Rust process and is Window
 
 - [ ] Native window inventory and active-window metadata.
 - [ ] On-demand screenshot capture.
-- [ ] UI Automation tree inspection and control-pattern actions.
+- [x] Read-only UI Automation inspection of a bounded foreground-window subtree.
+- [ ] UI Automation control-pattern actions (invoke, set value, select, expand/collapse).
 - [ ] Cancellable action queue and visible activity/stop state in the widget.
 - [ ] File and application operations with path validation and confirmation gates.
 - [ ] Vision fallback for controls that do not expose UIA metadata.
