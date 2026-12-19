@@ -567,8 +567,6 @@ const JARVIS_WAKE_MODEL: &[u8] = include_bytes!("../resources/wakeword/hey_jarvi
 #[cfg(target_os = "windows")]
 const JARVIS_WAKE_CONFIG: &str = include_str!("../resources/wakeword/hey_jarvis.json");
 
-
-
 #[cfg(target_os = "windows")]
 type SharedWindowsEventMonitor = Arc<StdMutex<Option<windows_event_monitor::WindowsEventMonitor>>>;
 #[cfg(not(target_os = "windows"))]
