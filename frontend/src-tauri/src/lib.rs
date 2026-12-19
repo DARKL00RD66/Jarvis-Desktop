@@ -3577,6 +3577,14 @@ fn show_existing_windows_widget(window: &tauri::WebviewWindow) {
 }
 
 #[cfg(target_os = "windows")]
+fn hide_existing_windows_widget(window: &tauri::WebviewWindow) {
+    // Stop microphone capture, transcription requests and playback before
+    // the native window is hidden through the tray, shortcut, or close box.
+    let _ = window.eval("window.dispatchEvent(new Event('jarvis-widget-hidden'))");
+    let _ = window.hide();
+}
+
+#[cfg(target_os = "windows")]
 fn show_windows_widget(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("widget") {
         show_existing_windows_widget(&window);
@@ -3621,7 +3629,7 @@ fn dispatch_quiet_notice_to_visible_widget(
 fn toggle_windows_widget(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("widget") {
         if window.is_visible().unwrap_or(false) {
-            let _ = window.hide();
+            hide_existing_windows_widget(&window);
         } else {
             show_existing_windows_widget(&window);
         }
@@ -3857,7 +3865,7 @@ async fn hide_overlay(app: tauri::AppHandle) -> Result<(), String> {
     on_main_thread(|| unsafe { native_overlay::hide() });
     #[cfg(target_os = "windows")]
     if let Some(window) = app.get_webview_window("widget") {
-        let _ = window.hide();
+        hide_existing_windows_widget(&window);
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let _ = app;
@@ -3942,6 +3950,12 @@ pub fn run() {
             if window.label() == "main" || window.label() == "widget" {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
+                    #[cfg(target_os = "windows")]
+                    if window.label() == "widget" {
+                        let _ = window.eval(
+                            "window.dispatchEvent(new Event('jarvis-widget-hidden'))",
+                        );
+                    }
                     let _ = window.hide();
                 }
             }

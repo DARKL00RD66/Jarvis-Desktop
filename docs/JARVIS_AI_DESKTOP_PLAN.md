@@ -43,6 +43,7 @@ The upstream OpenJarvis project remains unchanged.
 - [x] Add a Windows floating widget with the supplied Jarvix core artwork, lazy WebView2 creation, tray access, and Ctrl+Shift+Space toggle.
 - [x] Show the floating widget when a new conversation starts from the main chat.
 - [x] Hide the Windows widget after two minutes without interaction; preserve drafts and active responses.
+- [x] Stop microphone capture, transcription requests, and audio playback whenever the widget is hidden by native window controls, tray, or shortcut.
 - [x] Keep the widget visible during long main-window responses through a 30-second activity signal.
 - [x] Add a Rust notification intake pipeline with confidence thresholds, 15-minute deduplication, native desktop alerts, and widget presentation for important events.
 - [x] Subscribe to future Windows System/Application warnings and errors with the native Event Log push API; filter to known storage, DNS/network and application-failure event IDs.
