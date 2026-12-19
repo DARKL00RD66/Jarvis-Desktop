@@ -83,9 +83,7 @@ def _cached_engine_key(engine, model_id: str) -> str | None:
 
         if engine_id == "nim":
             return "nim"
-        current = getattr(current, "_inner", None) or getattr(
-            current, "_engine", None
-        )
+        current = getattr(current, "_inner", None) or getattr(current, "_engine", None)
     return None
 
 

@@ -1428,14 +1428,14 @@ async def reload_cloud_engine(request: Request):
 
     if isinstance(probe, MultiEngine):
         probe._engines = [
-            (key, engine) for key, engine in probe._engines
+            (key, engine)
+            for key, engine in probe._engines
             if key not in {"cloud", "nim"}
         ] + replacements
         probe._refresh_map()
     else:
         new_multi = MultiEngine(
-            [(getattr(request.app.state, "engine_name", "local"), inner)]
-            + replacements
+            [(getattr(request.app.state, "engine_name", "local"), inner)] + replacements
         )
         if hasattr(outer, "_inner"):
             outer._inner = new_multi

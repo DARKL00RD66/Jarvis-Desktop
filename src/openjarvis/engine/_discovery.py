@@ -79,11 +79,7 @@ def _make_engine(key: str, config: JarvisConfig) -> InferenceEngine:
 
     host_attr = _HOST_MAP.get(key)
     if host_attr is not None:
-        host = (
-            os.environ.get("NIM_HOST")
-            if key == "nim"
-            else None
-        )
+        host = os.environ.get("NIM_HOST") if key == "nim" else None
         host = host or getattr(config.engine, host_attr, None)
         if host:
             return cls(host=host)

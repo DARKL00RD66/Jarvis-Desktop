@@ -13,9 +13,7 @@ from openjarvis.server.app import create_app
 class FakeInferenceEngine:
     def __init__(self, engine_id: str = "nim", models=None):
         self.engine_id = engine_id
-        self._models = list(
-            models or ["primary-model", "quick-model", "quality-model"]
-        )
+        self._models = list(models or ["primary-model", "quick-model", "quality-model"])
         self.is_cloud = True
 
     def list_models(self):
@@ -33,9 +31,7 @@ class FakeInferenceEngine:
     def close(self):
         return None
 
-    def generate(
-        self, messages, *, model, temperature=0.7, max_tokens=1024, **kwargs
-    ):
+    def generate(self, messages, *, model, temperature=0.7, max_tokens=1024, **kwargs):
         return {"content": "ok", "model": model, "usage": {}}
 
     async def stream(

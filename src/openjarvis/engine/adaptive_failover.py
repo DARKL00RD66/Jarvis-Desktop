@@ -48,11 +48,7 @@ def _is_quality_task(messages: Sequence[Any]) -> bool:
 
         result = score_complexity(query)
         signals = result.signals
-        return bool(
-            signals.get("has_code")
-            or signals.get("has_math")
-            or result.score >= 0.55
-        )
+        return bool(signals.get("has_code") or signals.get("has_math") or result.score >= 0.55)
     except Exception:
         return False
 
@@ -155,14 +151,22 @@ class AdaptiveFailoverEngine(InferenceEngine):
         return strategy, candidates
 
     def generate(
-        self, messages: Sequence[Any], *, model: str,
-        temperature: float = 0.7, max_tokens: int = 1024, **kwargs: Any,
+        self,
+        messages: Sequence[Any],
+        *,
+        model: str,
+        temperature: float = 0.7,
+        max_tokens: int = 1024,
+        **kwargs: Any,
     ) -> Dict[str, Any]:
         strategy, candidates = self._configured_candidates(messages, model)
         try:
             return self._inner.generate(
-                messages, model=model, temperature=temperature,
-                max_tokens=max_tokens, **kwargs,
+                messages,
+                model=model,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                **kwargs,
             )
         except Exception as exc:
             if not _is_retryable(exc) or not candidates:
@@ -174,13 +178,20 @@ class AdaptiveFailoverEngine(InferenceEngine):
             attempted.append(candidate)
             logger.warning(
                 "NIM model %r failed for %s task; trying fallback %r",
-                model, strategy, candidate,
+                model,
+                strategy,
+                candidate,
             )
             try:
-                result = dict(self._inner.generate(
-                    messages, model=candidate, temperature=temperature,
-                    max_tokens=max_tokens, **kwargs,
-                ))
+                result = dict(
+                    self._inner.generate(
+                        messages,
+                        model=candidate,
+                        temperature=temperature,
+                        max_tokens=max_tokens,
+                        **kwargs,
+                    )
+                )
                 result["fallback_used"] = True
                 result["fallback_from"] = model
                 result["model"] = result.get("model") or candidate
@@ -196,8 +207,13 @@ class AdaptiveFailoverEngine(InferenceEngine):
         raise last_error
 
     async def stream(
-        self, messages: Sequence[Any], *, model: str,
-        temperature: float = 0.7, max_tokens: int = 1024, **kwargs: Any,
+        self,
+        messages: Sequence[Any],
+        *,
+        model: str,
+        temperature: float = 0.7,
+        max_tokens: int = 1024,
+        **kwargs: Any,
     ) -> AsyncIterator[str]:
         strategy, candidates = self._configured_candidates(messages, model)
         models = [model, *candidates]
@@ -205,8 +221,11 @@ class AdaptiveFailoverEngine(InferenceEngine):
             emitted = False
             try:
                 async for token in self._inner.stream(
-                    messages, model=candidate, temperature=temperature,
-                    max_tokens=max_tokens, **kwargs,
+                    messages,
+                    model=candidate,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    **kwargs,
                 ):
                     emitted = True
                     yield token
@@ -216,12 +235,18 @@ class AdaptiveFailoverEngine(InferenceEngine):
                     raise
                 logger.warning(
                     "NIM stream failed before output for %s task; trying %r",
-                    strategy, models[index + 1],
+                    strategy,
+                    models[index + 1],
                 )
 
     async def stream_full(
-        self, messages: Sequence[Any], *, model: str,
-        temperature: float = 0.7, max_tokens: int = 1024, **kwargs: Any,
+        self,
+        messages: Sequence[Any],
+        *,
+        model: str,
+        temperature: float = 0.7,
+        max_tokens: int = 1024,
+        **kwargs: Any,
     ) -> AsyncIterator[StreamChunk]:
         strategy, candidates = self._configured_candidates(messages, model)
         models = [model, *candidates]
@@ -229,8 +254,11 @@ class AdaptiveFailoverEngine(InferenceEngine):
             emitted = False
             try:
                 async for chunk in self._inner.stream_full(
-                    messages, model=candidate, temperature=temperature,
-                    max_tokens=max_tokens, **kwargs,
+                    messages,
+                    model=candidate,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    **kwargs,
                 ):
                     emitted = True
                     yield chunk
@@ -240,7 +268,8 @@ class AdaptiveFailoverEngine(InferenceEngine):
                     raise
                 logger.warning(
                     "NIM full stream failed before output for %s task; trying %r",
-                    strategy, models[index + 1],
+                    strategy,
+                    models[index + 1],
                 )
 
     def list_models(self) -> List[str]:

@@ -35,6 +35,7 @@ class FakeNIMEngine:
 
     async def stream_full(self, messages, *, model, **kwargs):
         from openjarvis.engine._stubs import StreamChunk
+
         self._result(model)
         yield StreamChunk(content=f"answer from {model}")
 
@@ -86,9 +87,7 @@ def test_task_classifier_recognizes_conjugated_development_terms():
 def test_task_classifier_keeps_short_conversation_in_quick_mode():
     from openjarvis.engine.adaptive_failover import _is_quality_task
 
-    assert not _is_quality_task(
-        [Message(role=Role.USER, content="Olá, tudo bem?")]
-    )
+    assert not _is_quality_task([Message(role=Role.USER, content="Olá, tudo bem?")])
 
 
 def test_simple_conversation_uses_quick_fallback():
@@ -129,11 +128,13 @@ def test_authentication_error_does_not_trigger_fallback():
         "POST", "https://integrate.api.nvidia.com/v1/chat/completions"
     )
     response = httpx.Response(401, request=request)
-    engine = FakeNIMEngine({
-        "primary": httpx.HTTPStatusError(
-            "unauthorized", request=request, response=response
-        )
-    })
+    engine = FakeNIMEngine(
+        {
+            "primary": httpx.HTTPStatusError(
+                "unauthorized", request=request, response=response
+            )
+        }
+    )
     with pytest.raises(httpx.HTTPStatusError):
         _adapter(engine).generate(
             [Message(role=Role.USER, content="Olá")], model="primary"
@@ -145,7 +146,8 @@ def test_authentication_error_does_not_trigger_fallback():
 async def test_stream_switches_models_only_before_first_token():
     engine = FakeNIMEngine({"primary": _rate_limited()})
     tokens = [
-        token async for token in _adapter(engine).stream(
+        token
+        async for token in _adapter(engine).stream(
             [Message(role=Role.USER, content="Olá")], model="primary"
         )
     ]
