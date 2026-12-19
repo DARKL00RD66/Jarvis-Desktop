@@ -6,14 +6,18 @@ on:
       - feature/jarvis-desktop-foundation
     paths:
       - 'frontend/**'
-      - 'rust/crates/jarvis-desktop-core/**'
+      - 'rust/Cargo.toml'
+      - 'rust/Cargo.lock'
+      - 'rust/crates/**'
       - '.github/workflows/jarvis-ai-branch-validation.yml'
   pull_request:
     branches:
       - main
     paths:
       - 'frontend/**'
-      - 'rust/crates/jarvis-desktop-core/**'
+      - 'rust/Cargo.toml'
+      - 'rust/Cargo.lock'
+      - 'rust/crates/**'
       - '.github/workflows/jarvis-ai-branch-validation.yml'
   workflow_dispatch:
 
