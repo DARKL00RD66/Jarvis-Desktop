@@ -1,10 +1,13 @@
-use std::sync::Arc;
-use std::time::Duration;
+use std::sync::{Arc, Mutex as StdMutex};
+use std::time::{Duration, Instant};
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::TrayIconBuilder;
 use tauri::webview::WebviewWindowBuilder;
-use tauri::{Manager, WebviewUrl};
+use tauri::{Emitter, Manager, State, WebviewUrl};
 use tauri_plugin_autostart::MacosLauncher;
+use jarvis_desktop_core::{
+    EventPriority, NotificationDecision, NotificationPolicy, ObservedEvent,
+};
 use tokio::sync::Mutex;
 
 const OLLAMA_PORT: u16 = 11434;
@@ -467,6 +470,58 @@ impl BackendManager {
 }
 
 type SharedBackend = Arc<Mutex<BackendManager>>;
+type SharedNotificationPolicy = Arc<StdMutex<NotificationPolicy>>;
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReportObservedEventRequest {
+    key: String,
+    title: String,
+    summary: String,
+    priority: String,
+    confidence: u8,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProactiveNoticePayload {
+    key: String,
+    title: String,
+    summary: String,
+    priority: String,
+    confidence: u8,
+}
+
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReportObservedEventResult {
+    decision: String,
+    notification_sent: bool,
+    widget_shown: bool,
+}
+
+fn parse_event_priority(value: &str) -> Option<EventPriority> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "background" => Some(EventPriority::Background),
+        "informational" | "info" => Some(EventPriority::Informational),
+        "important" | "warning" => Some(EventPriority::Important),
+        "critical" | "error" => Some(EventPriority::Critical),
+        _ => None,
+    }
+}
+
+fn encode_query_component(value: &str) -> String {
+    let mut encoded = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            encoded.push(byte as char);
+        } else {
+            use std::fmt::Write;
+            let _ = write!(&mut encoded, "%{byte:02X}");
+        }
+    }
+    encoded
+}
 
 /// Spawn exactly one tracked boot task. Keeping its handle lets recovery
 /// abort an in-flight endpoint check/model download before killing children.
@@ -3334,7 +3389,10 @@ async fn get_overlay_conversation() -> Result<String, String> {
 static WINDOWS_WIDGET_CREATE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(target_os = "windows")]
-fn create_windows_widget(app: &tauri::AppHandle) {
+fn create_windows_widget(
+    app: &tauri::AppHandle,
+    initial_notice: Option<ProactiveNoticePayload>,
+) {
     let app_handle = app.clone();
     std::thread::spawn(move || {
         let _guard = WINDOWS_WIDGET_CREATE_LOCK
@@ -3346,10 +3404,24 @@ fn create_windows_widget(app: &tauri::AppHandle) {
             return;
         }
 
+        let widget_url = if let Some(notice) = initial_notice.as_ref() {
+            match serde_json::to_string(notice) {
+                Ok(payload) => WebviewUrl::App(
+                    format!("jarvis-widget.html?notice={}", encode_query_component(&payload)).into(),
+                ),
+                Err(error) => {
+                    eprintln!("Could not encode Jarvis AI notice for the widget: {error}");
+                    WebviewUrl::App("jarvis-widget.html".into())
+                }
+            }
+        } else {
+            WebviewUrl::App("jarvis-widget.html".into())
+        };
+
         let result = WebviewWindowBuilder::new(
             &app_handle,
             "widget",
-            WebviewUrl::App("jarvis-widget.html".into()),
+            widget_url,
         )
         .title("Jarvis AI")
         .inner_size(390.0, 590.0)
@@ -3382,7 +3454,42 @@ fn show_windows_widget(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("widget") {
         show_existing_windows_widget(&window);
     } else {
-        create_windows_widget(app);
+        create_windows_widget(app, None);
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn show_windows_widget_with_notice(
+    app: &tauri::AppHandle,
+    notice: &ProactiveNoticePayload,
+) {
+    if let Some(window) = app.get_webview_window("widget") {
+        show_existing_windows_widget(&window);
+        if let Ok(payload) = serde_json::to_string(notice) {
+            let script = format!(
+                "window.dispatchEvent(new CustomEvent('jarvis-widget-notice', {{ detail: {payload} }}));"
+            );
+            let _ = window.eval(&script);
+        }
+    } else {
+        create_windows_widget(app, Some(notice.clone()));
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn dispatch_quiet_notice_to_visible_widget(
+    app: &tauri::AppHandle,
+    notice: &ProactiveNoticePayload,
+) {
+    if let Some(window) = app.get_webview_window("widget") {
+        if window.is_visible().unwrap_or(false) {
+            if let Ok(payload) = serde_json::to_string(notice) {
+                let script = format!(
+                    "window.dispatchEvent(new CustomEvent('jarvis-widget-notice', {{ detail: {payload} }}));"
+                );
+                let _ = window.eval(&script);
+            }
+        }
     }
 }
 
@@ -3395,7 +3502,7 @@ fn toggle_windows_widget(app: &tauri::AppHandle) {
             show_existing_windows_widget(&window);
         }
     } else {
-        create_windows_widget(app);
+        create_windows_widget(app, None);
     }
 }
 
@@ -3436,6 +3543,103 @@ async fn refresh_overlay_idle(app: tauri::AppHandle) -> Result<(), String> {
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     let _ = app;
     Ok(())
+}
+
+#[tauri::command]
+fn report_observed_event(
+    app: tauri::AppHandle,
+    policy: State<'_, SharedNotificationPolicy>,
+    event: ReportObservedEventRequest,
+) -> Result<ReportObservedEventResult, String> {
+    let key = event.key.trim();
+    let title = event.title.trim();
+    let summary = event.summary.trim();
+    if key.is_empty() || key.len() > 120 {
+        return Err("The event key must contain between 1 and 120 characters.".into());
+    }
+    if title.is_empty() || title.len() > 80 {
+        return Err("The notification title must contain between 1 and 80 characters.".into());
+    }
+    if summary.is_empty() || summary.len() > 280 {
+        return Err("The notification summary must contain between 1 and 280 characters.".into());
+    }
+    if event.confidence > 100 {
+        return Err("Event confidence must be between 0 and 100.".into());
+    }
+    let priority = parse_event_priority(&event.priority)
+        .ok_or_else(|| "Unknown event priority. Use informational, important, or critical.".to_string())?;
+
+    let observed = ObservedEvent {
+        key: key.to_string(),
+        summary: summary.to_string(),
+        priority,
+        confidence: event.confidence,
+    };
+    // Speech remains disabled until the dedicated voice pipeline is ready.
+    let decision = {
+        let mut guard = policy
+            .lock()
+            .map_err(|_| "Notification policy is unavailable.".to_string())?;
+        guard.assess(&observed, false, Instant::now())
+    };
+
+    let notice = ProactiveNoticePayload {
+        key: key.to_string(),
+        title: title.to_string(),
+        summary: summary.to_string(),
+        priority: event.priority.trim().to_ascii_lowercase(),
+        confidence: event.confidence,
+    };
+
+    let mut notification_sent = false;
+    let mut widget_shown = false;
+    match decision {
+        NotificationDecision::Ignore => {}
+        NotificationDecision::ShowQuietly => {
+            #[cfg(target_os = "windows")]
+            dispatch_quiet_notice_to_visible_widget(&app, &notice);
+            let _ = app.emit("jarvis://proactive-notice", &notice);
+        }
+        NotificationDecision::Notify | NotificationDecision::NotifyAndSpeak => {
+            use tauri_plugin_notification::NotificationExt;
+            match app
+                .notification()
+                .builder()
+                .title(&notice.title)
+                .body(&notice.summary)
+                .show()
+            {
+                Ok(()) => notification_sent = true,
+                Err(error) => {
+                    eprintln!("Jarvis AI could not display a Windows notification: {error}");
+                }
+            }
+
+            #[cfg(target_os = "windows")]
+            {
+                show_windows_widget_with_notice(&app, &notice);
+                widget_shown = true;
+            }
+            #[cfg(target_os = "macos")]
+            {
+                on_main_thread(|| unsafe { native_overlay::show() });
+            }
+            let _ = app.emit("jarvis://proactive-notice", &notice);
+        }
+    }
+
+    let decision_name = match decision {
+        NotificationDecision::Ignore => "ignore",
+        NotificationDecision::ShowQuietly => "show_quietly",
+        NotificationDecision::Notify => "notify",
+        NotificationDecision::NotifyAndSpeak => "notify_and_speak",
+    };
+
+    Ok(ReportObservedEventResult {
+        decision: decision_name.into(),
+        notification_sent,
+        widget_shown,
+    })
 }
 
 #[tauri::command]
@@ -3491,6 +3695,8 @@ pub fn run() {
         .map(SetupStatus::starting)
         .unwrap_or_default();
     let status: SharedStatus = Arc::new(Mutex::new(initial_status));
+    let notification_policy: SharedNotificationPolicy =
+        Arc::new(StdMutex::new(NotificationPolicy::default()));
 
     let boot_backend_ref = backend.clone();
     let boot_status_ref = status.clone();
@@ -3498,6 +3704,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(backend.clone())
         .manage(status.clone())
+        .manage(notification_policy.clone())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -3669,6 +3876,7 @@ pub fn run() {
             toggle_overlay,
             show_overlay,
             refresh_overlay_idle,
+            report_observed_event,
             hide_overlay,
             get_overlay_conversation,
         ])

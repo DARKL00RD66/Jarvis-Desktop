@@ -44,7 +44,9 @@ The upstream OpenJarvis project remains unchanged.
 - [x] Show the floating widget when a new conversation starts from the main chat.
 - [x] Hide the Windows widget after two minutes without interaction; preserve drafts and active responses.
 - [x] Keep the widget visible during long main-window responses through a 30-second activity signal.
-- [ ] Add proactive-notification triggers.
+- [x] Add a Rust notification intake pipeline with confidence thresholds, 15-minute deduplication, native desktop alerts, and widget presentation for important events.
+- [ ] Connect real Windows system-event sources (network, storage, application failures) to the notification pipeline.
+- [ ] Add user feedback controls and persist notification preferences.
 
 ### Phase 2 — voice and NVIDIA
 - [ ] Add NVIDIA API provider with API key stored outside source control.

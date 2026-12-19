@@ -31,6 +31,7 @@ body{padding:10px}
 .message.user{align-self:flex-end;color:#effaff;background:rgba(24,111,170,.34);border:1px solid rgba(60,174,237,.24);border-bottom-right-radius:4px}
 .message.assistant{align-self:flex-start;color:#d5e9f4;background:rgba(255,255,255,.055);border:1px solid rgba(115,194,228,.13);border-bottom-left-radius:4px}
 .message.error{color:#ffb6b6;border-color:rgba(255,100,100,.25)}
+.message.notice{border-color:rgba(65,197,242,.4);background:linear-gradient(135deg,rgba(16,104,151,.28),rgba(255,255,255,.045));box-shadow:inset 3px 0 0 rgba(68,205,250,.75)}
 .composer{padding:10px 12px 12px;border-top:1px solid rgba(102,197,238,.14);background:rgba(2,9,17,.35)}
 .model-line{display:flex;align-items:center;justify-content:space-between;margin:0 2px 8px;font-size:9px;letter-spacing:1px;color:#6fa8c2}
 #model{max-width:220px;border:0;outline:0;background:transparent;color:#86c9e4;font:inherit;letter-spacing:0}
@@ -138,11 +139,29 @@ body{padding:10px}
     for (const item of messages) bubble(item.role === 'user' ? 'user' : 'assistant', item.content || '');
   }
 
+  function showNotice(notice) {
+    const title = String(notice?.title || 'Aviso do sistema').slice(0, 80);
+    const summary = String(notice?.summary || '').slice(0, 280);
+    if (!summary) return;
+    bubble('assistant', title + '\n\n' + summary, 'notice');
+    statusEl.textContent = 'AVISO DO SISTEMA';
+    statusEl.classList.remove('offline');
+    registerActivity();
+  }
+
+  window.addEventListener('jarvis-widget-notice', (event) => {
+    showNotice(event.detail || {});
+  });
+
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
     if (Array.isArray(saved)) messages = saved.slice(-30);
   } catch {}
   renderSaved();
+  try {
+    const initialNotice = new URLSearchParams(window.location.search).get('notice');
+    if (initialNotice) showNotice(JSON.parse(initialNotice));
+  } catch {}
 
   async function loadModels() {
     try {
