@@ -1,6 +1,9 @@
 #[cfg(target_os = "windows")]
 mod windows_event_monitor;
 
+use jarvis_desktop_core::{
+    EventPriority, Feedback, NotificationDecision, NotificationPolicy, ObservedEvent,
+};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
@@ -8,9 +11,6 @@ use tauri::tray::TrayIconBuilder;
 use tauri::webview::WebviewWindowBuilder;
 use tauri::{Emitter, Manager, State, WebviewUrl};
 use tauri_plugin_autostart::MacosLauncher;
-use jarvis_desktop_core::{
-    EventPriority, Feedback, NotificationDecision, NotificationPolicy, ObservedEvent,
-};
 use tokio::sync::Mutex;
 
 const OLLAMA_PORT: u16 = 11434;
@@ -498,15 +498,17 @@ impl NotificationRuntime {
     fn new(preferences: ProactiveNotificationPreferences) -> Self {
         let mut policy = NotificationPolicy::default();
         policy.set_confidence_threshold(preferences.confidence_threshold);
-        Self { preferences, policy }
+        Self {
+            preferences,
+            policy,
+        }
     }
 }
 
 type SharedNotificationRuntime = Arc<StdMutex<NotificationRuntime>>;
 
 #[cfg(target_os = "windows")]
-type SharedWindowsEventMonitor =
-    Arc<StdMutex<Option<windows_event_monitor::WindowsEventMonitor>>>;
+type SharedWindowsEventMonitor = Arc<StdMutex<Option<windows_event_monitor::WindowsEventMonitor>>>;
 #[cfg(not(target_os = "windows"))]
 type SharedWindowsEventMonitor = Arc<StdMutex<Option<()>>>;
 
@@ -576,8 +578,7 @@ fn load_notification_preferences(app: &tauri::AppHandle) -> ProactiveNotificatio
     let Ok(contents) = std::fs::read(path) else {
         return ProactiveNotificationPreferences::default();
     };
-    let Ok(mut preferences) =
-        serde_json::from_slice::<ProactiveNotificationPreferences>(&contents)
+    let Ok(mut preferences) = serde_json::from_slice::<ProactiveNotificationPreferences>(&contents)
     else {
         return ProactiveNotificationPreferences::default();
     };
@@ -3518,10 +3519,7 @@ async fn get_overlay_conversation() -> Result<String, String> {
 static WINDOWS_WIDGET_CREATE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(target_os = "windows")]
-fn create_windows_widget(
-    app: &tauri::AppHandle,
-    initial_notice: Option<ProactiveNoticePayload>,
-) {
+fn create_windows_widget(app: &tauri::AppHandle, initial_notice: Option<ProactiveNoticePayload>) {
     let app_handle = app.clone();
     std::thread::spawn(move || {
         let _guard = WINDOWS_WIDGET_CREATE_LOCK
@@ -3536,7 +3534,11 @@ fn create_windows_widget(
         let widget_url = if let Some(notice) = initial_notice.as_ref() {
             match serde_json::to_string(notice) {
                 Ok(payload) => WebviewUrl::App(
-                    format!("jarvis-widget.html?notice={}", encode_query_component(&payload)).into(),
+                    format!(
+                        "jarvis-widget.html?notice={}",
+                        encode_query_component(&payload)
+                    )
+                    .into(),
                 ),
                 Err(error) => {
                     eprintln!("Could not encode Jarvis AI notice for the widget: {error}");
@@ -3548,17 +3550,17 @@ fn create_windows_widget(
         };
 
         let result = WebviewWindowBuilder::new(&app_handle, "widget", widget_url)
-        .title("Jarvis AI")
-        .inner_size(390.0, 590.0)
-        .min_inner_size(340.0, 460.0)
-        .resizable(true)
-        .decorations(false)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        .shadow(true)
-        .visible(true)
-        .focused(true)
-        .build();
+            .title("Jarvis AI")
+            .inner_size(390.0, 590.0)
+            .min_inner_size(340.0, 460.0)
+            .resizable(true)
+            .decorations(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .shadow(true)
+            .visible(true)
+            .focused(true)
+            .build();
 
         if let Err(error) = result {
             eprintln!("Could not create Jarvis AI widget: {error}");
@@ -3584,10 +3586,7 @@ fn show_windows_widget(app: &tauri::AppHandle) {
 }
 
 #[cfg(target_os = "windows")]
-fn show_windows_widget_with_notice(
-    app: &tauri::AppHandle,
-    notice: &ProactiveNoticePayload,
-) {
+fn show_windows_widget_with_notice(app: &tauri::AppHandle, notice: &ProactiveNoticePayload) {
     if let Some(window) = app.get_webview_window("widget") {
         show_existing_windows_widget(&window);
         if let Ok(payload) = serde_json::to_string(notice) {
@@ -3908,8 +3907,7 @@ pub fn run() {
     let notification_policy: SharedNotificationRuntime = Arc::new(StdMutex::new(
         NotificationRuntime::new(ProactiveNotificationPreferences::default()),
     ));
-    let windows_event_monitor: SharedWindowsEventMonitor =
-        Arc::new(StdMutex::new(None));
+    let windows_event_monitor: SharedWindowsEventMonitor = Arc::new(StdMutex::new(None));
     let setup_event_monitor = windows_event_monitor.clone();
     let exit_event_monitor = windows_event_monitor.clone();
 
@@ -4029,18 +4027,16 @@ pub fn run() {
                 use tauri_plugin_global_shortcut::{
                     Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState,
                 };
-                let shortcut = Shortcut::new(
-                    Some(Modifiers::CONTROL | Modifiers::SHIFT),
-                    Code::Space,
-                );
-                if let Err(error) = app.global_shortcut().on_shortcut(
-                    shortcut,
-                    |app, _shortcut, event| {
-                        if event.state == ShortcutState::Pressed {
-                            toggle_windows_widget(app);
-                        }
-                    },
-                ) {
+                let shortcut =
+                    Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Space);
+                if let Err(error) =
+                    app.global_shortcut()
+                        .on_shortcut(shortcut, |app, _shortcut, event| {
+                            if event.state == ShortcutState::Pressed {
+                                toggle_windows_widget(app);
+                            }
+                        })
+                {
                     eprintln!("Warning: could not register Ctrl+Shift+Space: {error}");
                 }
             }
@@ -4051,18 +4047,15 @@ pub fn run() {
                 use tauri_plugin_global_shortcut::{
                     Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState,
                 };
-                let shortcut = Shortcut::new(
-                    Some(Modifiers::META | Modifiers::SHIFT),
-                    Code::Space,
-                );
-                if let Err(error) = app.global_shortcut().on_shortcut(
-                    shortcut,
-                    |_app, _shortcut, event| {
-                        if event.state == ShortcutState::Pressed {
-                            unsafe { native_overlay::toggle() };
-                        }
-                    },
-                ) {
+                let shortcut = Shortcut::new(Some(Modifiers::META | Modifiers::SHIFT), Code::Space);
+                if let Err(error) =
+                    app.global_shortcut()
+                        .on_shortcut(shortcut, |_app, _shortcut, event| {
+                            if event.state == ShortcutState::Pressed {
+                                unsafe { native_overlay::toggle() };
+                            }
+                        })
+                {
                     eprintln!("Warning: could not register Cmd+Shift+Space: {error}");
                 }
             }
@@ -4134,18 +4127,18 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::{
-        boot_plan, default_local_model, discard_pending_inference_setup_at,
-        encode_query_component, parse_event_priority, should_start_hidden,
+        boot_plan, default_local_model, discard_pending_inference_setup_at, encode_query_component,
         format_extension_import_failure, format_missing_rust_toolchain, format_port_unavailable,
         format_uv_sync_failure, format_uv_sync_spawn_error, managed_cloud_key_names,
         matching_installed_model, model_names_match, normalize_host,
-        parse_configured_inference_config, parse_ollama_model_names,
+        parse_configured_inference_config, parse_event_priority, parse_ollama_model_names,
         persist_confirmed_inference_config_at, preferred_installed_model,
         project_root_near_executable, reload_cloud_keys_for_owned_backend_at,
-        should_persist_resolved_model, spawn_owned_child, stage_pending_inference_config_at,
-        startup_installed_model, upsert_engine_host, uv_sync_stderr_tail, BackendManager,
-        InferenceConfig, InferenceCredentialStore, PendingInferenceRollback, SetupStatus,
-        SourceKind, DESKTOP_UV_SYNC_COMMAND, PENDING_INFERENCE_API_KEY,
+        should_persist_resolved_model, should_start_hidden, spawn_owned_child,
+        stage_pending_inference_config_at, startup_installed_model, upsert_engine_host,
+        uv_sync_stderr_tail, BackendManager, InferenceConfig, InferenceCredentialStore,
+        PendingInferenceRollback, SetupStatus, SourceKind, DESKTOP_UV_SYNC_COMMAND,
+        PENDING_INFERENCE_API_KEY,
     };
     use std::collections::HashMap;
     use std::path::Path;
@@ -4153,9 +4146,18 @@ mod tests {
 
     #[test]
     fn notification_priority_aliases_are_normalized() {
-        assert_eq!(parse_event_priority("info"), Some(jarvis_desktop_core::EventPriority::Informational));
-        assert_eq!(parse_event_priority(" WARNING "), Some(jarvis_desktop_core::EventPriority::Important));
-        assert_eq!(parse_event_priority("error"), Some(jarvis_desktop_core::EventPriority::Critical));
+        assert_eq!(
+            parse_event_priority("info"),
+            Some(jarvis_desktop_core::EventPriority::Informational)
+        );
+        assert_eq!(
+            parse_event_priority(" WARNING "),
+            Some(jarvis_desktop_core::EventPriority::Important)
+        );
+        assert_eq!(
+            parse_event_priority("error"),
+            Some(jarvis_desktop_core::EventPriority::Critical)
+        );
         assert_eq!(parse_event_priority("unknown"), None);
     }
 
@@ -4599,12 +4601,12 @@ mod tests {
         assert!(plan.model_to_pull.is_none());
         assert_eq!(
             plan.engine_host,
-            Some(("nim".to_string(), "https://integrate.api.nvidia.com".to_string()))
+            Some((
+                "nim".to_string(),
+                "https://integrate.api.nvidia.com".to_string()
+            ))
         );
-        assert!(plan
-            .serve_args
-            .windows(2)
-            .any(|w| w == ["--engine", "nim"]));
+        assert!(plan.serve_args.windows(2).any(|w| w == ["--engine", "nim"]));
         assert!(plan
             .serve_args
             .windows(2)
