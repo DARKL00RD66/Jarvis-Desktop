@@ -145,6 +145,10 @@ impl NotificationPolicy {
         };
     }
 
+    pub fn set_confidence_threshold(&mut self, threshold: u8) {
+        self.confidence_threshold = threshold.min(100);
+    }
+
     pub fn confidence_threshold(&self) -> u8 {
         self.confidence_threshold
     }
@@ -209,6 +213,15 @@ mod tests {
             ),
             NotificationDecision::ShowQuietly
         );
+    }
+
+    #[test]
+    fn explicit_threshold_updates_are_bounded() {
+        let mut policy = NotificationPolicy::default();
+        policy.set_confidence_threshold(85);
+        assert_eq!(policy.confidence_threshold(), 85);
+        policy.set_confidence_threshold(255);
+        assert_eq!(policy.confidence_threshold(), 100);
     }
 
     #[test]

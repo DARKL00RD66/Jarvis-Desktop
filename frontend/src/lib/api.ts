@@ -1312,3 +1312,37 @@ export async function updateModelRoutingSettings(
   }
   return response.json();
 }
+
+
+// ---------------------------------------------------------------------------
+// Proactive notification preferences (native desktop settings)
+// ---------------------------------------------------------------------------
+
+export interface ProactiveNotificationPreferences {
+  enabled: boolean;
+  confidenceThreshold: number;
+}
+
+export async function getProactiveNotificationPreferences(): Promise<ProactiveNotificationPreferences> {
+  if (!isTauri()) {
+    return { enabled: false, confidenceThreshold: 70 };
+  }
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<ProactiveNotificationPreferences>('get_proactive_notification_preferences');
+}
+
+export async function setProactiveNotificationPreferences(
+  preferences: ProactiveNotificationPreferences,
+): Promise<ProactiveNotificationPreferences> {
+  if (!isTauri()) {
+    throw new Error('Proactive notification settings are available in the desktop app only.');
+  }
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<ProactiveNotificationPreferences>(
+    'set_proactive_notification_preferences',
+    {
+      enabled: preferences.enabled,
+      confidenceThreshold: preferences.confidenceThreshold,
+    },
+  );
+}

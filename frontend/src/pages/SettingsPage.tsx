@@ -29,6 +29,9 @@ import {
   setInferenceSource,
   getModelRoutingSettings,
   updateModelRoutingSettings,
+  getProactiveNotificationPreferences,
+  setProactiveNotificationPreferences,
+  type ProactiveNotificationPreferences,
   type ModelRoutingSettings,
   getCloudKeyStatus,
   saveCloudKey,
@@ -356,6 +359,10 @@ export function SettingsPage() {
   const [freeEndpointConfirmed, setFreeEndpointConfirmed] = useState(false);
   const [modelRoutingMessage, setModelRoutingMessage] = useState('');
   const [modelRoutingError, setModelRoutingError] = useState('');
+  const [proactivePreferences, setProactivePreferences] = useState<ProactiveNotificationPreferences | null>(null);
+  const [proactiveBusy, setProactiveBusy] = useState(false);
+  const [proactiveError, setProactiveError] = useState('');
+  const [proactiveMessage, setProactiveMessage] = useState('');
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -369,6 +376,19 @@ export function SettingsPage() {
           setAutostartError(error instanceof Error ? error.message : String(error));
           setStartWithWindows(false);
         }
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let cancelled = false;
+    getProactiveNotificationPreferences()
+      .then((value) => {
+        if (!cancelled) setProactivePreferences(value);
+      })
+      .catch((error) => {
+        if (!cancelled) setProactiveError(error instanceof Error ? error.message : String(error));
       });
     return () => { cancelled = true; };
   }, []);
@@ -396,6 +416,23 @@ export function SettingsPage() {
       if (s.engine) setCustomEngine(s.engine);
     }).catch(() => {});
   }, []);
+
+  const saveProactivePreferences = async () => {
+    if (!proactivePreferences) return;
+    setProactiveBusy(true);
+    setProactiveError('');
+    setProactiveMessage('');
+    try {
+      const saved = await setProactiveNotificationPreferences(proactivePreferences);
+      setProactivePreferences(saved);
+      setProactiveMessage('Notification preferences saved.');
+      showSaved();
+    } catch (error) {
+      setProactiveError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setProactiveBusy(false);
+    }
+  };
 
   const saveModelRouting = async () => {
     setModelRoutingBusy(true);
@@ -786,6 +823,68 @@ export function SettingsPage() {
               </div>
             </SettingRow>
           </Section>
+
+          {/* Proactive notifications */}
+          {isTauri() && (
+            <Section title="Proactive notifications">
+              <p className="text-xs mb-3 leading-relaxed" style={{ color: 'var(--color-text-secondary)' }}>
+                Allow Jarvis to surface important Windows events. Repeated events are suppressed for 15 minutes, and low-confidence events are ignored.
+              </p>
+              <SettingRow
+                label="Enable proactive notifications"
+                description="Show important alerts in Windows and the Jarvis widget."
+              >
+                <input
+                  type="checkbox"
+                  aria-label="Enable proactive notifications"
+                  checked={proactivePreferences?.enabled ?? false}
+                  disabled={!proactivePreferences || proactiveBusy}
+                  onChange={(event) => setProactivePreferences((current) => current ? { ...current, enabled: event.target.checked } : current)}
+                  className="accent-[var(--color-accent)]"
+                />
+              </SettingRow>
+              <div className="mt-3">
+                <div className="flex items-center justify-between text-xs mb-2" style={{ color: 'var(--color-text-secondary)' }}>
+                  <label htmlFor="proactive-confidence">Minimum event confidence</label>
+                  <strong>{proactivePreferences?.confidenceThreshold ?? 70}%</strong>
+                </div>
+                <input
+                  id="proactive-confidence"
+                  type="range"
+                  min={50}
+                  max={100}
+                  step={5}
+                  value={proactivePreferences?.confidenceThreshold ?? 70}
+                  disabled={!proactivePreferences?.enabled || proactiveBusy}
+                  onChange={(event) => setProactivePreferences((current) => current ? { ...current, confidenceThreshold: Number(event.target.value) } : current)}
+                  className="w-full accent-[var(--color-accent)]"
+                />
+                <div className="flex justify-between text-[10px]" style={{ color: 'var(--color-text-tertiary)' }}>
+                  <span>More alerts</span>
+                  <span>Only high-confidence alerts</span>
+                </div>
+              </div>
+              {proactiveError && (
+                <p role="alert" className="text-xs mt-3" style={{ color: 'var(--color-error)' }}>
+                  {proactiveError}
+                </p>
+              )}
+              {proactiveMessage && (
+                <p className="text-xs mt-3" style={{ color: 'var(--color-success)' }}>
+                  {proactiveMessage}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => void saveProactivePreferences()}
+                disabled={!proactivePreferences || proactiveBusy}
+                className="mt-3 px-3 py-2 rounded-lg text-xs font-medium cursor-pointer disabled:opacity-50"
+                style={{ background: 'var(--color-accent)', color: 'white' }}
+              >
+                {proactiveBusy ? 'Saving...' : 'Save notification preferences'}
+              </button>
+            </Section>
+          )}
 
           {/* Automatic model fallback */}
           <Section title="Automatic model fallback">

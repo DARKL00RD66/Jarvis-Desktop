@@ -470,7 +470,76 @@ impl BackendManager {
 }
 
 type SharedBackend = Arc<Mutex<BackendManager>>;
-type SharedNotificationPolicy = Arc<StdMutex<NotificationPolicy>>;
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProactiveNotificationPreferences {
+    enabled: bool,
+    confidence_threshold: u8,
+}
+
+impl Default for ProactiveNotificationPreferences {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            confidence_threshold: 70,
+        }
+    }
+}
+
+struct NotificationRuntime {
+    preferences: ProactiveNotificationPreferences,
+    policy: NotificationPolicy,
+}
+
+impl NotificationRuntime {
+    fn new(preferences: ProactiveNotificationPreferences) -> Self {
+        let mut policy = NotificationPolicy::default();
+        policy.set_confidence_threshold(preferences.confidence_threshold);
+        Self { preferences, policy }
+    }
+}
+
+type SharedNotificationRuntime = Arc<StdMutex<NotificationRuntime>>;
+
+fn notification_preferences_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| format!("Could not resolve Jarvis AI settings folder: {error}"))?;
+    Ok(config_dir.join("proactive-notifications.json"))
+}
+
+fn load_notification_preferences(app: &tauri::AppHandle) -> ProactiveNotificationPreferences {
+    let Ok(path) = notification_preferences_path(app) else {
+        return ProactiveNotificationPreferences::default();
+    };
+    let Ok(contents) = std::fs::read(path) else {
+        return ProactiveNotificationPreferences::default();
+    };
+    let Ok(mut preferences) =
+        serde_json::from_slice::<ProactiveNotificationPreferences>(&contents)
+    else {
+        return ProactiveNotificationPreferences::default();
+    };
+    preferences.confidence_threshold = preferences.confidence_threshold.min(100);
+    preferences
+}
+
+fn save_notification_preferences(
+    app: &tauri::AppHandle,
+    preferences: &ProactiveNotificationPreferences,
+) -> Result<(), String> {
+    let path = notification_preferences_path(app)?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| "Could not resolve Jarvis AI settings folder.".to_string())?;
+    std::fs::create_dir_all(parent)
+        .map_err(|error| format!("Could not create Jarvis AI settings folder: {error}"))?;
+    let contents = serde_json::to_vec_pretty(preferences)
+        .map_err(|error| format!("Could not encode notification preferences: {error}"))?;
+    std::fs::write(path, contents)
+        .map_err(|error| format!("Could not save notification preferences: {error}"))
+}
 
 #[derive(Debug, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -3542,9 +3611,43 @@ async fn refresh_overlay_idle(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn get_proactive_notification_preferences(
+    runtime: State<'_, SharedNotificationRuntime>,
+) -> Result<ProactiveNotificationPreferences, String> {
+    runtime
+        .lock()
+        .map(|guard| guard.preferences.clone())
+        .map_err(|_| "Notification preferences are unavailable.".to_string())
+}
+
+#[tauri::command]
+fn set_proactive_notification_preferences(
+    app: tauri::AppHandle,
+    runtime: State<'_, SharedNotificationRuntime>,
+    enabled: bool,
+    confidence_threshold: u8,
+) -> Result<ProactiveNotificationPreferences, String> {
+    if confidence_threshold > 100 {
+        return Err("Notification confidence must be between 0 and 100.".into());
+    }
+    let preferences = ProactiveNotificationPreferences {
+        enabled,
+        confidence_threshold,
+    };
+    save_notification_preferences(&app, &preferences)?;
+
+    let mut guard = runtime
+        .lock()
+        .map_err(|_| "Notification preferences are unavailable.".to_string())?;
+    guard.policy.set_confidence_threshold(confidence_threshold);
+    guard.preferences = preferences.clone();
+    Ok(preferences)
+}
+
+#[tauri::command]
 fn report_observed_event(
     app: tauri::AppHandle,
-    policy: State<'_, SharedNotificationPolicy>,
+    policy: State<'_, SharedNotificationRuntime>,
     event: ReportObservedEventRequest,
 ) -> Result<ReportObservedEventResult, String> {
     let key = event.key.trim();
@@ -3577,7 +3680,11 @@ fn report_observed_event(
         let mut guard = policy
             .lock()
             .map_err(|_| "Notification policy is unavailable.".to_string())?;
-        guard.assess(&observed, false, Instant::now())
+        if guard.preferences.enabled {
+            guard.policy.assess(&observed, false, Instant::now())
+        } else {
+            NotificationDecision::Ignore
+        }
     };
 
     let notice = ProactiveNoticePayload {
@@ -3692,8 +3799,9 @@ pub fn run() {
         .map(SetupStatus::starting)
         .unwrap_or_default();
     let status: SharedStatus = Arc::new(Mutex::new(initial_status));
-    let notification_policy: SharedNotificationPolicy =
-        Arc::new(StdMutex::new(NotificationPolicy::default()));
+    let notification_policy: SharedNotificationRuntime = Arc::new(StdMutex::new(
+        NotificationRuntime::new(ProactiveNotificationPreferences::default()),
+    ));
 
     let boot_backend_ref = backend.clone();
     let boot_status_ref = status.clone();
@@ -3730,6 +3838,11 @@ pub fn run() {
             }
         })
         .setup(move |app| {
+            let saved_notification_preferences = load_notification_preferences(app.handle());
+            if let Ok(mut runtime) = notification_policy.lock() {
+                *runtime = NotificationRuntime::new(saved_notification_preferences);
+            }
+
             // System tray
             let show = MenuItemBuilder::with_id("show", "Show / Hide main window").build(app)?;
             let widget = MenuItemBuilder::with_id("widget", "Toggle Jarvis widget").build(app)?;
@@ -3874,6 +3987,8 @@ pub fn run() {
             show_overlay,
             refresh_overlay_idle,
             report_observed_event,
+            get_proactive_notification_preferences,
+            set_proactive_notification_preferences,
             hide_overlay,
             get_overlay_conversation,
         ])

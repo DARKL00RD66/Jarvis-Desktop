@@ -46,7 +46,8 @@ The upstream OpenJarvis project remains unchanged.
 - [x] Keep the widget visible during long main-window responses through a 30-second activity signal.
 - [x] Add a Rust notification intake pipeline with confidence thresholds, 15-minute deduplication, native desktop alerts, and widget presentation for important events.
 - [ ] Connect real Windows system-event sources (network, storage, application failures) to the notification pipeline.
-- [ ] Add user feedback controls and persist notification preferences.
+- [x] Add Settings controls for enabling proactive notifications and adjusting the minimum confidence threshold; persist them in the app configuration folder.
+- [ ] Add user feedback controls and tune notification preferences from usefulness ratings.
 
 ### Phase 2 — voice and NVIDIA
 - [ ] Add NVIDIA API provider with API key stored outside source control.
