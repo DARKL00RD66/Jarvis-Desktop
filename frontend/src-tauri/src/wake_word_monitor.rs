@@ -4,7 +4,7 @@
 //! separates CPAL's realtime callback from inference. No audio is written to
 //! disk or sent over the network by this module.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread::{self, JoinHandle};
@@ -182,7 +182,9 @@ fn run_monitor<F>(
                     // Release the microphone before the widget starts speech
                     // capture in its WebView.
                     drop(stream);
-                    handler(WakeWordEvent::Detected { probability });
+                    if !stop.load(Ordering::Acquire) {
+                        handler(WakeWordEvent::Detected { probability });
+                    }
                     return;
                 }
                 Ok(None) => {}

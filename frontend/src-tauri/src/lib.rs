@@ -674,20 +674,14 @@ fn ensure_wake_word_assets(app: &tauri::AppHandle) -> Result<std::path::PathBuf,
     let model_path = model_dir.join("hey_jarvis.tflite");
     let current_model = std::fs::read(&model_path).ok();
     if current_model.as_deref() != Some(JARVIS_WAKE_MODEL) {
-        let temporary_model = model_dir.join("hey_jarvis.tflite.tmp");
-        std::fs::write(&temporary_model, JARVIS_WAKE_MODEL)
+        std::fs::write(&model_path, JARVIS_WAKE_MODEL)
             .map_err(|error| format!("Could not install the Hey Jarvis model: {error}"))?;
-        std::fs::rename(&temporary_model, &model_path)
-            .map_err(|error| format!("Could not activate the Hey Jarvis model: {error}"))?;
     }
 
     let config_path = model_dir.join("hey_jarvis.json");
     if std::fs::read_to_string(&config_path).ok().as_deref() != Some(JARVIS_WAKE_CONFIG) {
-        let temporary_config = model_dir.join("hey_jarvis.json.tmp");
-        std::fs::write(&temporary_config, JARVIS_WAKE_CONFIG)
+        std::fs::write(&config_path, JARVIS_WAKE_CONFIG)
             .map_err(|error| format!("Could not install the Hey Jarvis model settings: {error}"))?;
-        std::fs::rename(&temporary_config, &config_path)
-            .map_err(|error| format!("Could not activate the Hey Jarvis model settings: {error}"))?;
     }
 
     Ok(config_path)
