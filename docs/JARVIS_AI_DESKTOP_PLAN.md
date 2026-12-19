@@ -40,7 +40,8 @@ The upstream OpenJarvis project remains unchanged.
       notification deduplication.
 - [x] Keep the main window in the tray when closed; support hidden autostart launches.
 - [x] Enable start-on-login after first-run consent and expose an on/off control in Settings.
-- [ ] Add a contextual Tauri widget and conversation window.
+- [x] Add a Windows floating widget with the supplied Jarvix core artwork, lazy WebView2 creation, tray access, and Ctrl+Shift+Space toggle.
+- [ ] Add automatic contextual show/hide rules and proactive-notification triggers.
 
 ### Phase 2 — voice and NVIDIA
 - [ ] Add NVIDIA API provider with API key stored outside source control.

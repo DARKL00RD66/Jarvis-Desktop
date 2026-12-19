@@ -2,7 +2,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::TrayIconBuilder;
-use tauri::Manager;
+use tauri::webview::WebviewWindowBuilder;
+use tauri::{Manager, WebviewUrl};
 use tauri_plugin_autostart::MacosLauncher;
 use tokio::sync::Mutex;
 
@@ -3326,17 +3327,80 @@ async fn get_overlay_conversation() -> Result<String, String> {
     Ok("[]".into())
 }
 
+// The Windows widget is created lazily so its WebView2 process does not
+// consume memory while the user is not using it. Window creation runs off the
+// shortcut/event thread to avoid the WebView2 synchronous-creation deadlock.
+#[cfg(target_os = "windows")]
+static WINDOWS_WIDGET_CREATE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(target_os = "windows")]
+fn toggle_windows_widget(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("widget") {
+        if window.is_visible().unwrap_or(false) {
+            let _ = window.hide();
+        } else {
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+        return;
+    }
+
+    let app_handle = app.clone();
+    std::thread::spawn(move || {
+        let _guard = WINDOWS_WIDGET_CREATE_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+        if let Some(window) = app_handle.get_webview_window("widget") {
+            let _ = window.show();
+            let _ = window.set_focus();
+            return;
+        }
+
+        let result = WebviewWindowBuilder::new(
+            &app_handle,
+            "widget",
+            WebviewUrl::App("jarvis-widget.html".into()),
+        )
+        .title("Jarvis AI")
+        .inner_size(390.0, 590.0)
+        .min_inner_size(340.0, 460.0)
+        .resizable(true)
+        .decorations(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .shadow(true)
+        .visible(true)
+        .focused(true)
+        .build();
+
+        if let Err(error) = result {
+            eprintln!("Could not create Jarvis AI widget: {error}");
+        }
+    });
+}
+
 #[tauri::command]
-async fn toggle_overlay() -> Result<(), String> {
+async fn toggle_overlay(app: tauri::AppHandle) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     on_main_thread(|| unsafe { native_overlay::toggle() });
+    #[cfg(target_os = "windows")]
+    toggle_windows_widget(&app);
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let _ = app;
     Ok(())
 }
 
 #[tauri::command]
-async fn hide_overlay() -> Result<(), String> {
+async fn hide_overlay(app: tauri::AppHandle) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     on_main_thread(|| unsafe { native_overlay::hide() });
+    #[cfg(target_os = "windows")]
+    if let Some(window) = app.get_webview_window("widget") {
+        let _ = window.hide();
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let _ = app;
     Ok(())
 }
 
@@ -3407,7 +3471,7 @@ pub fn run() {
         // the tray process and its managed backend. The tray's Quit action is
         // the explicit way to exit the application.
         .on_window_event(|window, event| {
-            if window.label() == "main" {
+            if window.label() == "main" || window.label() == "widget" {
                 if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
                     let _ = window.hide();
@@ -3416,7 +3480,8 @@ pub fn run() {
         })
         .setup(move |app| {
             // System tray
-            let show = MenuItemBuilder::with_id("show", "Show / Hide").build(app)?;
+            let show = MenuItemBuilder::with_id("show", "Show / Hide main window").build(app)?;
+            let widget = MenuItemBuilder::with_id("widget", "Toggle Jarvis widget").build(app)?;
             let health = MenuItemBuilder::with_id("health", "Health: starting...")
                 .enabled(false)
                 .build(app)?;
@@ -3424,6 +3489,7 @@ pub fn run() {
 
             let menu = MenuBuilder::new(app)
                 .item(&show)
+                .item(&widget)
                 .separator()
                 .item(&health)
                 .separator()
@@ -3444,6 +3510,12 @@ pub fn run() {
                                 let _ = window.set_focus();
                             }
                         }
+                    }
+                    "widget" => {
+                        #[cfg(target_os = "windows")]
+                        toggle_windows_widget(app);
+                        #[cfg(target_os = "macos")]
+                        on_main_thread(|| unsafe { native_overlay::toggle() });
                     }
                     "quit" => {
                         app.exit(0);
@@ -3466,21 +3538,47 @@ pub fn run() {
                 native_overlay::create(include_str!("overlay.html"), JARVIS_PORT);
             }
 
-            // Register Cmd+Shift+Space to toggle the overlay
+            // Toggle the contextual widget on Windows with Ctrl+Shift+Space.
+            #[cfg(target_os = "windows")]
             {
                 use tauri_plugin_global_shortcut::{
                     Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState,
                 };
-                let sc = Shortcut::new(Some(Modifiers::META | Modifiers::SHIFT), Code::Space);
-                if let Err(e) = app.global_shortcut().on_shortcut(sc, |_app, _sc, ev| {
-                    if ev.state == ShortcutState::Pressed {
-                        #[cfg(target_os = "macos")]
-                        unsafe {
-                            native_overlay::toggle();
+                let shortcut = Shortcut::new(
+                    Some(Modifiers::CONTROL | Modifiers::SHIFT),
+                    Code::Space,
+                );
+                if let Err(error) = app.global_shortcut().on_shortcut(
+                    shortcut,
+                    |app, _shortcut, event| {
+                        if event.state == ShortcutState::Pressed {
+                            toggle_windows_widget(app);
                         }
-                    }
-                }) {
-                    eprintln!("Warning: could not register Cmd+Shift+Space: {e}");
+                    },
+                ) {
+                    eprintln!("Warning: could not register Ctrl+Shift+Space: {error}");
+                }
+            }
+
+            // Keep the existing native macOS overlay shortcut.
+            #[cfg(target_os = "macos")]
+            {
+                use tauri_plugin_global_shortcut::{
+                    Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState,
+                };
+                let shortcut = Shortcut::new(
+                    Some(Modifiers::META | Modifiers::SHIFT),
+                    Code::Space,
+                );
+                if let Err(error) = app.global_shortcut().on_shortcut(
+                    shortcut,
+                    |_app, _shortcut, event| {
+                        if event.state == ShortcutState::Pressed {
+                            unsafe { native_overlay::toggle() };
+                        }
+                    },
+                ) {
+                    eprintln!("Warning: could not register Cmd+Shift+Space: {error}");
                 }
             }
 
