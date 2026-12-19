@@ -3342,8 +3342,7 @@ fn create_windows_widget(app: &tauri::AppHandle) {
             .unwrap_or_else(|poisoned| poisoned.into_inner());
 
         if let Some(window) = app_handle.get_webview_window("widget") {
-            let _ = window.show();
-            let _ = window.set_focus();
+            show_existing_windows_widget(&window);
             return;
         }
 
@@ -3371,10 +3370,17 @@ fn create_windows_widget(app: &tauri::AppHandle) {
 }
 
 #[cfg(target_os = "windows")]
+fn show_existing_windows_widget(window: &tauri::WebviewWindow) {
+    let _ = window.show();
+    let _ = window.set_focus();
+    // Re-arm the widget idle timer after a manual or contextual reopen.
+    let _ = window.eval("window.dispatchEvent(new Event('jarvis-widget-shown'))");
+}
+
+#[cfg(target_os = "windows")]
 fn show_windows_widget(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("widget") {
-        let _ = window.show();
-        let _ = window.set_focus();
+        show_existing_windows_widget(&window);
     } else {
         create_windows_widget(app);
     }
@@ -3386,8 +3392,7 @@ fn toggle_windows_widget(app: &tauri::AppHandle) {
         if window.is_visible().unwrap_or(false) {
             let _ = window.hide();
         } else {
-            let _ = window.show();
-            let _ = window.set_focus();
+            show_existing_windows_widget(&window);
         }
     } else {
         create_windows_widget(app);
@@ -3412,6 +3417,23 @@ async fn toggle_overlay(app: tauri::AppHandle) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     toggle_windows_widget(&app);
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let _ = app;
+    Ok(())
+}
+
+#[tauri::command]
+async fn refresh_overlay_idle(app: tauri::AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    if let Some(window) = app.get_webview_window("widget") {
+        if window.is_visible().unwrap_or(false) {
+            window
+                .eval("window.dispatchEvent(new Event('jarvis-widget-activity'))")
+                .map_err(|error| error.to_string())?;
+        }
+    }
+    #[cfg(target_os = "macos")]
+    let _ = app;
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     let _ = app;
     Ok(())
 }
@@ -3646,6 +3668,7 @@ pub fn run() {
             set_inference_source,
             toggle_overlay,
             show_overlay,
+            refresh_overlay_idle,
             hide_overlay,
             get_overlay_conversation,
         ])

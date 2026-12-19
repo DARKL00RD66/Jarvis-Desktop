@@ -221,8 +221,18 @@ export function InputArea() {
 
     // Start streaming
     const startTime = Date.now();
+    let lastWidgetActivity = Date.now();
     const timer = setInterval(() => {
       setStreamState({ elapsedMs: Date.now() - startTime });
+      // Send one cheap native activity signal every 30 seconds, not a busy
+      // polling loop. This keeps the companion widget visible during longer
+      // responses started from the main chat window.
+      if (isTauri() && Date.now() - lastWidgetActivity >= 30_000) {
+        lastWidgetActivity = Date.now();
+        void import('@tauri-apps/api/core')
+          .then(({ invoke }) => invoke('refresh_overlay_idle'))
+          .catch(() => {});
+      }
     }, 100);
     timerRef.current = timer;
 
@@ -528,6 +538,11 @@ export function InputArea() {
         message: `Response: ${accumulatedContent.length} chars`,
       });
       abortRef.current = null;
+      if (isTauri()) {
+        void import('@tauri-apps/api/core')
+          .then(({ invoke }) => invoke('refresh_overlay_idle'))
+          .catch(() => {});
+      }
 
       // Research path updates session counters optimistically from the
       // `done` event's usage payload — re-fetching here would overwrite

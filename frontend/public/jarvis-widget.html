@@ -86,6 +86,33 @@ body{padding:10px}
   let model = '';
   let messages = [];
   let streaming = false;
+  let idleTimer = 0;
+  const IDLE_TIMEOUT_MS = 120_000;
+
+  function stopIdleTimer() {
+    if (idleTimer) {
+      window.clearTimeout(idleTimer);
+      idleTimer = 0;
+    }
+  }
+
+  function scheduleIdleHide() {
+    stopIdleTimer();
+    if (streaming) return;
+    idleTimer = window.setTimeout(() => {
+      idleTimer = 0;
+      // Keep a draft visible; otherwise return the compact companion to idle.
+      if (streaming || promptEl.value.trim()) {
+        scheduleIdleHide();
+        return;
+      }
+      window.close();
+    }, IDLE_TIMEOUT_MS);
+  }
+
+  function registerActivity() {
+    if (!streaming) scheduleIdleHide();
+  }
 
   function request(path, init = {}) {
     const target = new URL(apiBase + path, window.location.href);
@@ -156,6 +183,7 @@ body{padding:10px}
     messages.push({ role: 'user', content: text });
     bubble('user', text);
     persist();
+    stopIdleTimer();
     streaming = true;
     sendButton.disabled = true;
     statusEl.classList.remove('offline');
@@ -220,12 +248,19 @@ body{padding:10px}
     } finally {
       streaming = false;
       sendButton.disabled = !model || !promptEl.value.trim();
+      scheduleIdleHide();
       promptEl.focus();
     }
   }
 
+  for (const eventName of ['pointerdown', 'keydown', 'wheel', 'touchstart', 'focusin', 'change']) {
+    window.addEventListener(eventName, registerActivity, { passive: true });
+  }
+  window.addEventListener('jarvis-widget-shown', registerActivity);
+  window.addEventListener('jarvis-widget-activity', registerActivity);
   $('form').addEventListener('submit', (event) => { event.preventDefault(); void send(); });
   promptEl.addEventListener('input', () => {
+    registerActivity();
     promptEl.style.height = '36px';
     promptEl.style.height = Math.min(promptEl.scrollHeight, 100) + 'px';
     sendButton.disabled = streaming || !model || !promptEl.value.trim();
@@ -241,6 +276,7 @@ body{padding:10px}
   $('close').addEventListener('click', () => window.close());
 
   void loadModels();
+  scheduleIdleHide();
 })();
 </script>
 </body>

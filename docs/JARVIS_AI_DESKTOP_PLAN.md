@@ -42,7 +42,9 @@ The upstream OpenJarvis project remains unchanged.
 - [x] Enable start-on-login after first-run consent and expose an on/off control in Settings.
 - [x] Add a Windows floating widget with the supplied Jarvix core artwork, lazy WebView2 creation, tray access, and Ctrl+Shift+Space toggle.
 - [x] Show the floating widget when a new conversation starts from the main chat.
-- [ ] Add idle auto-hide rules and proactive-notification triggers.
+- [x] Hide the Windows widget after two minutes without interaction; preserve drafts and active responses.
+- [x] Keep the widget visible during long main-window responses through a 30-second activity signal.
+- [ ] Add proactive-notification triggers.
 
 ### Phase 2 — voice and NVIDIA
 - [ ] Add NVIDIA API provider with API key stored outside source control.
