@@ -3843,9 +3843,6 @@ fn dispatch_observed_event(
     })
 }
 
-
-}
-
 #[tauri::command]
 fn report_observed_event(
     app: tauri::AppHandle,
