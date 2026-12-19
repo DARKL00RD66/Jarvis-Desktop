@@ -4215,14 +4215,18 @@ fn emit_desktop_control_status(app: &tauri::AppHandle) -> desktop_control::Deskt
     status
 }
 #[tauri::command]
-fn get_desktop_control_status(app: tauri::AppHandle) -> desktop_control::DesktopControlStatus { emit_desktop_control_status(&app) }
+fn get_desktop_control_status(app: tauri::AppHandle) -> desktop_control::DesktopControlStatus {
+    emit_desktop_control_status(&app)
+}
 #[tauri::command]
 fn start_desktop_control(app: tauri::AppHandle) -> desktop_control::DesktopControlStatus {
-    let _ = desktop_control::start(); emit_desktop_control_status(&app)
+    let _ = desktop_control::start();
+    emit_desktop_control_status(&app)
 }
 #[tauri::command]
 fn stop_desktop_control(app: tauri::AppHandle) -> desktop_control::DesktopControlStatus {
-    let _ = desktop_control::stop(); emit_desktop_control_status(&app)
+    let _ = desktop_control::stop();
+    emit_desktop_control_status(&app)
 }
 
 #[cfg(target_os = "windows")]
