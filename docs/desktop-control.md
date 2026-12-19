@@ -1,0 +1,41 @@
+# Jarvis desktop control
+
+## Product decision
+
+Jarvis operates in the user's existing, interactive Windows desktop session. It does not create a second desktop, log in as another Windows user, or expose a remote-control server. The user and Jarvis share the same visible desktop, windows, focus, keyboard and pointer.
+
+## Architecture
+
+The native desktop-control layer belongs in the Tauri/Rust process and is Windows-first:
+
+1. **Observe** — capture the active display/window and enumerate visible windows. Keep capture on demand rather than polling continuously to limit CPU, memory and privacy exposure.
+2. **Understand** — use Windows UI Automation (UIA) to inspect accessible controls, names, roles, values and supported control patterns. Inspection is on demand and caps traversal depth and element count. An explicitly confirmed focus operation may move keyboard focus to a visible, enabled, non-password control after revalidating its identity. A separately confirmed activation may invoke only a standard Button control; both focus and activation require the explicit desktop-control session to be armed, and the stop command blocks new operations; it revalidates identity and refuses disabled, offscreen or password controls. The UI warns that activation can submit, send, delete, purchase or change data. Use screenshots/vision only when UIA cannot expose enough context.
+3. **Act** — prefer UIA control patterns (invoke, set value, select, expand/collapse) over simulated input. Use native keyboard/pointer input only when necessary, with explicit bounds and a cancellable action queue.
+4. **Files and apps** — provide narrow native commands for opening an application and listing/reading/writing/moving files. Validate paths and keep destructive operations behind a confirmation step.
+5. **Orchestration** — the AI converts the user's request into a plan of typed actions. Rust validates every action, reports progress, and supports a global stop command.
+
+## Shared-desktop coordination
+
+- Show a visible "Jarvis is controlling the desktop" state while actions are running.
+- Provide an immediate stop control.
+- Avoid taking focus or sending input while the user is actively interacting, unless the user explicitly started an action that requires it.
+- Re-check the target window/control immediately before acting; do not rely on stale screen coordinates.
+- Ask before deleting/overwriting files, submitting forms, sending messages, making purchases, changing security settings, or running elevated commands.
+- Do not capture or retain screen contents in the background. Capture only for an active user request and keep temporary frames in memory.
+
+## Implementation order
+
+- [ ] Native window inventory and active-window metadata.
+- [ ] On-demand screenshot capture.
+- [x] Read-only UI Automation inspection of a bounded foreground-window subtree.
+- [x] Safe UI Automation focus operation with stale-target validation.
+- [x] Confirmed UI Automation Invoke for identified standard buttons only, with stale-target validation and a per-action warning/confirmation.
+- [ ] UI Automation set value, select and expand/collapse patterns, each with risk classification and confirmation.
+- [x] Explicit desktop-control session gate with visible armed/stopped state and a stop command in Settings; stop blocks new UIA focus/activation calls. An in-flight Windows UIA call is not forcibly interrupted.
+- [ ] Cancellable action queue and persistent activity/stop state in the widget.
+- [ ] File and application operations with path validation and confirmation gates.
+- [ ] Vision fallback for controls that do not expose UIA metadata.
+
+## Platform constraints
+
+Windows UI Automation is the primary interaction interface. Some applications (especially games, protected surfaces, elevated windows, remote/streamed content and custom-rendered interfaces) may expose little or no UIA metadata. The fallback must report this limitation rather than pretending an action succeeded. The first implementation targets the user's current Windows desktop session.
