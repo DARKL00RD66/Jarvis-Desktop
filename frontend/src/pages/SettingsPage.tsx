@@ -33,6 +33,10 @@ import {
   setProactiveNotificationPreferences,
   getWakeWordStatus,
   setWakeWordEnabled,
+  getDesktopWindows,
+  inspectDesktopWindow,
+  type DesktopWindowInfo,
+  type DesktopElementInfo,
   type WakeWordStatus,
   type ProactiveNotificationPreferences,
   type ModelRoutingSettings,
@@ -237,6 +241,135 @@ function SettingRow({ label, description, children }: { label: string; descripti
       </div>
       <div>{children}</div>
     </div>
+  );
+}
+
+
+function DesktopInspectionSection() {
+  const [windows, setWindows] = useState<DesktopWindowInfo[]>([]);
+  const [selected, setSelected] = useState<DesktopWindowInfo | null>(null);
+  const [elements, setElements] = useState<DesktopElementInfo[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [loaded, setLoaded] = useState(false);
+
+  const refreshWindows = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const next = await getDesktopWindows();
+      setWindows(next);
+      setSelected((current) => current
+        ? next.find((item) => item.handle === current.handle) ?? null
+        : next.find((item) => item.is_foreground) ?? null);
+      setElements([]);
+      setLoaded(true);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const inspectSelected = async () => {
+    if (!selected) return;
+    setBusy(true);
+    setError('');
+    try {
+      setElements(await inspectDesktopWindow(selected.handle));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!isTauri()) return null;
+
+  return (
+    <Section title="Desktop — read-only inspection">
+      <p className="text-xs mb-3" style={{ color: 'var(--color-text-tertiary)' }}>
+        Lists visible windows and, when requested, reads accessible control labels and types.
+        It does not capture screenshots, read field contents, or interact with controls.
+      </p>
+      <div className="flex flex-wrap items-center gap-2 mb-3">
+        <button
+          type="button"
+          onClick={() => void refreshWindows()}
+          disabled={busy}
+          className="px-3 py-1.5 rounded-lg text-xs disabled:opacity-50"
+          style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)' }}
+        >
+          {busy ? 'Working…' : 'Refresh windows'}
+        </button>
+        <button
+          type="button"
+          onClick={() => void inspectSelected()}
+          disabled={busy || !selected}
+          className="px-3 py-1.5 rounded-lg text-xs disabled:opacity-50"
+          style={{ background: 'var(--color-accent)', color: 'white' }}
+        >
+          Inspect selected window
+        </button>
+        {loaded && (
+          <span className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
+            {windows.length} visible windows
+          </span>
+        )}
+      </div>
+      {windows.length > 0 && (
+        <div className="grid gap-1 mb-3">
+          {windows.map((item) => (
+            <button
+              type="button"
+              key={item.handle}
+              onClick={() => { setSelected(item); setElements([]); }}
+              className="w-full text-left px-3 py-2 rounded-lg text-xs"
+              style={{
+                background: selected?.handle === item.handle ? 'var(--color-bg-tertiary)' : 'transparent',
+                border: selected?.handle === item.handle ? '1px solid var(--color-accent)' : '1px solid var(--color-border-subtle)',
+                color: 'var(--color-text)',
+              }}
+            >
+              <span className="block truncate">{item.title || '(Untitled window)'}</span>
+              {item.is_foreground && (
+                <span className="text-[10px]" style={{ color: 'var(--color-success)' }}>Foreground window</span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+      {elements.length > 0 && (
+        <div className="max-h-72 overflow-y-auto rounded-lg p-2 grid gap-1"
+          style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)' }}>
+          <div className="text-[10px] mb-1" style={{ color: 'var(--color-text-tertiary)' }}>
+            {elements.length} elements found · labels only, no field values
+          </div>
+          {elements.map((element, index) => (
+            <div key={index} className="px-2 py-1 rounded text-xs"
+              style={{ opacity: element.is_offscreen ? 0.45 : 1, color: 'var(--color-text)' }}>
+              <div className="flex items-center gap-2">
+                <span className="truncate flex-1">{element.name || element.automation_id || '(unnamed control)'}</span>
+                <span className="shrink-0 text-[10px]" style={{ color: 'var(--color-text-tertiary)' }}>
+                  {element.control_type_name || `Type ${element.control_type}`}
+                </span>
+              </div>
+              <div className="text-[10px]" style={{ color: 'var(--color-text-tertiary)' }}>
+                {element.is_enabled ? 'Enabled' : 'Disabled'} · depth {element.depth}
+                {element.is_password ? ' · password field (value not read)' : ''}
+                {element.is_offscreen ? ' · offscreen' : ''}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {loaded && windows.length === 0 && !error && (
+        <p className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
+          No titled visible windows were found.
+        </p>
+      )}
+      {error && <p role="alert" className="text-xs mt-2" style={{ color: 'var(--color-error)' }}>{error}</p>}
+    </Section>
   );
 }
 
@@ -1166,6 +1299,7 @@ export function SettingsPage() {
           </Section>
 
           {/* Speech */}
+          <DesktopInspectionSection />
           <Section title="Speech">
             <SettingRow label="Speech-to-Text" description="Enable microphone input for voice dictation">
               <button
