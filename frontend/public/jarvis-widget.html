@@ -119,7 +119,12 @@ body{padding:10px}
   let mediaRecorder = null;
   let mediaStream = null;
   let audioChunks = [];
+  let audioBytes = 0;
+  let recordingTimer = 0;
+  let recordingOverflow = false;
   let transcriptionController = null;
+  const MAX_RECORDING_MS = 60_000;
+  const MAX_RECORDING_BYTES = 12 * 1024 * 1024;
   let currentAudio = null;
   let currentAudioUrl = null;
   let currentSpeakButton = null;
@@ -312,6 +317,10 @@ body{padding:10px}
   }
 
   function discardRecording() {
+    if (recordingTimer) {
+      window.clearTimeout(recordingTimer);
+      recordingTimer = 0;
+    }
     if (transcriptionController) {
       transcriptionController.abort();
       transcriptionController = null;
@@ -352,10 +361,24 @@ body{padding:10px}
         .find((candidate) => MediaRecorder.isTypeSupported(candidate));
       mediaRecorder = new MediaRecorder(mediaStream, mimeType ? { mimeType } : undefined);
       audioChunks = [];
+      audioBytes = 0;
+      recordingOverflow = false;
       mediaRecorder.ondataavailable = (event) => {
-        if (event.data && event.data.size > 0) audioChunks.push(event.data);
+        if (!event.data || event.data.size === 0) return;
+        audioBytes += event.data.size;
+        if (audioBytes > MAX_RECORDING_BYTES) {
+          recordingOverflow = true;
+          setVoiceStatus('Limite de tamanho atingido. A gravação foi descartada.', true);
+          if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
+          return;
+        }
+        audioChunks.push(event.data);
       };
       mediaRecorder.onstop = async () => {
+        if (recordingTimer) {
+          window.clearTimeout(recordingTimer);
+          recordingTimer = 0;
+        }
         const recorder = mediaRecorder;
         const blobType = recorder?.mimeType || 'audio/webm';
         const extension = blobType.includes('mp4') ? 'm4a' : 'webm';
@@ -363,6 +386,18 @@ body{padding:10px}
           mediaStream.getTracks().forEach((track) => track.stop());
           mediaStream = null;
         }
+        if (recordingOverflow) {
+          mediaRecorder = null;
+          audioChunks = [];
+          audioBytes = 0;
+          recordingOverflow = false;
+          micState = 'idle';
+          updateMicButton();
+          statusEl.textContent = 'SISTEMA PRONTO';
+          scheduleIdleHide();
+          return;
+        }
+
         micState = 'transcribing';
         updateMicButton();
         setVoiceStatus('Transcrevendo…');
@@ -370,6 +405,7 @@ body{padding:10px}
 
         const recording = new Blob(audioChunks, { type: blobType });
         audioChunks = [];
+        audioBytes = 0;
         const controller = new AbortController();
         transcriptionController = controller;
         try {
@@ -402,6 +438,8 @@ body{padding:10px}
         } finally {
           if (transcriptionController === controller) transcriptionController = null;
           mediaRecorder = null;
+          audioBytes = 0;
+          recordingOverflow = false;
           micState = 'idle';
           updateMicButton();
           statusEl.textContent = 'SISTEMA PRONTO';
@@ -413,11 +451,18 @@ body{padding:10px}
         setVoiceStatus('A gravação de áudio falhou.', true);
         scheduleIdleHide();
       };
-      mediaRecorder.start();
+      // Emit one chunk per second so memory usage can be checked while recording.
+      mediaRecorder.start(1000);
       micState = 'recording';
       updateMicButton();
       statusEl.textContent = 'OUVINDO';
-      setVoiceStatus('Gravando. Pressione o microfone novamente para parar.');
+      setVoiceStatus('Gravando. Limite de 60 segundos; pressione novamente para parar.');
+      recordingTimer = window.setTimeout(() => {
+        if (micState === 'recording' && mediaRecorder?.state === 'recording') {
+          setVoiceStatus('Limite de 60 segundos atingido. Transcrevendo…');
+          mediaRecorder.stop();
+        }
+      }, MAX_RECORDING_MS);
     } catch (error) {
       discardRecording();
       const message = error instanceof Error && error.name === 'NotAllowedError'
