@@ -119,6 +119,7 @@ body{padding:10px}
   let mediaRecorder = null;
   let mediaStream = null;
   let audioChunks = [];
+  let transcriptionController = null;
   let currentAudio = null;
   let currentAudioUrl = null;
   let currentSpeakButton = null;
@@ -311,6 +312,10 @@ body{padding:10px}
   }
 
   function discardRecording() {
+    if (transcriptionController) {
+      transcriptionController.abort();
+      transcriptionController = null;
+    }
     if (mediaRecorder && mediaRecorder.state !== 'inactive') {
       mediaRecorder.onstop = null;
       try { mediaRecorder.stop(); } catch {}
@@ -365,12 +370,15 @@ body{padding:10px}
 
         const recording = new Blob(audioChunks, { type: blobType });
         audioChunks = [];
+        const controller = new AbortController();
+        transcriptionController = controller;
         try {
           const formData = new FormData();
           formData.append('file', recording, 'recording.' + extension);
           const response = await request('/v1/speech/transcribe', {
             method: 'POST',
             body: formData,
+            signal: controller.signal,
           });
           if (!response.ok) {
             let detail = 'Falha na transcrição (HTTP ' + response.status + ').';
@@ -388,8 +396,11 @@ body{padding:10px}
             setVoiceStatus('Nenhuma fala foi reconhecida.', true);
           }
         } catch (error) {
-          setVoiceStatus(error instanceof Error ? error.message : String(error), true);
+          if (!(error instanceof DOMException && error.name === 'AbortError')) {
+            setVoiceStatus(error instanceof Error ? error.message : String(error), true);
+          }
         } finally {
+          if (transcriptionController === controller) transcriptionController = null;
           mediaRecorder = null;
           micState = 'idle';
           updateMicButton();
