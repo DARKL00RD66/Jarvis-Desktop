@@ -6,7 +6,7 @@
 use serde::Serialize;
 use std::collections::VecDeque;
 use std::ffi::c_void;
-use windows::core::{BSTR, Interface};
+use windows::core::{Interface, BSTR};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
@@ -223,10 +223,16 @@ pub fn invoke_button(
                     || current.automation_id != expected_automation_id
                     || current.control_type != expected_control_type
                 {
-                    return Err("The window changed since inspection. Refresh the controls and try again.".into());
+                    return Err(
+                        "The window changed since inspection. Refresh the controls and try again."
+                            .into(),
+                    );
                 }
                 if !current.is_enabled || current.is_offscreen || current.is_password {
-                    return Err("This control is disabled, offscreen, or protected and cannot be activated.".into());
+                    return Err(
+                        "This control is disabled, offscreen, or protected and cannot be activated."
+                            .into(),
+                    );
                 }
                 let pattern =
                     unsafe { child.GetCurrentPattern(UIA_INVOKE_PATTERN_ID) }.map_err(|error| {
