@@ -69,7 +69,11 @@ def _cached_engine_key(engine, model_id: str) -> str | None:
         visited.add(id(current))
         engine_id = str(getattr(current, "engine_id", "")).lower()
         if engine_id == "adaptive_failover":
-            current = getattr(current, "_inner", None)
+            # GuardrailsEngine delegates engine_id but stores its wrapped
+            # runtime under _engine; AdaptiveFailoverEngine stores _inner.
+            current = getattr(current, "_inner", None) or getattr(
+                current, "_engine", None
+            )
             continue
 
         model_key_map = getattr(current, "_model_key_map", None)
