@@ -275,14 +275,22 @@ fn classify_event(
             "O Windows registrou um erro de leitura ou gravação em um dispositivo de armazenamento. Verifique a integridade do disco.",
             "critical",
         ),
-        ("system", "disk", 51 | 153) => (
+        // Event ID 51 can be benign in documented cases (for example,
+        // inserting blank optical media), so surface it quietly.
+        ("system", "disk", 51) => (
+            "Aviso de armazenamento",
+            "O Windows registrou uma operação de leitura/gravação que merece observação. Em algumas situações esse evento pode ser benigno.",
+            "informational",
+        ),
+        ("system", "disk", 153) => (
             "Instabilidade no armazenamento",
             "O Windows registrou uma operação de armazenamento que precisou ser repetida ou apresentou erro.",
             "important",
         ),
-        ("system", "ntfs", 55 | 98 | 137 | 140) => (
+        ("system", "ntfs", 50 | 55 | 98 | 140)
+        | ("system", "ftdisk", 50) => (
             "Aviso no sistema de arquivos",
-            "O Windows registrou um problema relacionado ao sistema de arquivos. Faça uma verificação antes de alterações importantes.",
+            "O Windows registrou um problema de gravação ou integridade do sistema de arquivos. Confira os dados importantes e a saúde do armazenamento.",
             "critical",
         ),
         ("system", "microsoft-windows-kernel-power", 41)
@@ -349,6 +357,24 @@ mod tests {
         assert!(classify_event("Application", "Unknown Provider", 1000, 2).is_none());
         assert!(classify_event("Application", "Application Error", 9999, 2).is_none());
         assert!(classify_event("System", "Disk", 7, 4).is_none());
+    }
+
+    #[test]
+    fn treats_disk_event_51_as_a_quiet_advisory() {
+        let notice = classify_event("System", "Disk", 51, 3).unwrap();
+        assert_eq!(notice.priority, "informational");
+    }
+
+    #[test]
+    fn recognizes_documented_ntfs_write_and_corruption_events() {
+        assert_eq!(
+            classify_event("System", "Ntfs", 50, 2).map(|event| event.priority),
+            Some("critical".to_string())
+        );
+        assert_eq!(
+            classify_event("System", "Ntfs", 140, 2).map(|event| event.priority),
+            Some("critical".to_string())
+        );
     }
 
     #[test]
