@@ -560,9 +560,12 @@ impl Default for WakeWordRuntime {
 
 type SharedWakeWordRuntime = Arc<StdMutex<WakeWordRuntime>>;
 
+#[cfg(target_os = "windows")]
 const JARVIS_WAKE_WORD: &str = "Hey Jarvis";
+#[cfg(target_os = "windows")]
 const JARVIS_WAKE_MODEL: &[u8] =
     include_bytes!("../resources/wakeword/hey_jarvis.tflite");
+#[cfg(target_os = "windows")]
 const JARVIS_WAKE_CONFIG: &str =
     include_str!("../resources/wakeword/hey_jarvis.json");
 
@@ -3834,6 +3837,11 @@ fn create_windows_widget(
 
         if let Some(window) = app_handle.get_webview_window("widget") {
             show_existing_windows_widget(&window);
+            if initial_wake {
+                let _ = window.eval(
+                    "window.dispatchEvent(new Event('jarvis-widget-wake-detected'))",
+                );
+            }
             return;
         }
 

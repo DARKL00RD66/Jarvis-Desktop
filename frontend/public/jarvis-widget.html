@@ -107,6 +107,7 @@ body{padding:10px}
   const micButton = $('mic');
   const voiceStatusEl = $('voice-status');
   const STORAGE_KEY = 'jarvis-ai-widget-messages';
+  const WAKE_WORD_COMMAND_STORAGE_KEY = 'jarvis-ai-wake-word-command';
   let settings = {};
   try { settings = JSON.parse(localStorage.getItem('openjarvis-settings') || '{}'); } catch {}
   const apiBase = String(settings.apiUrl || 'http://127.0.0.1:8000').replace(/\/+$/, '');
@@ -177,6 +178,15 @@ body{padding:10px}
     return fetch(target.href, { ...init, headers: requestHeaders });
   }
 
+  function requestWakeWordAction(action) {
+    try {
+      localStorage.setItem(WAKE_WORD_COMMAND_STORAGE_KEY, JSON.stringify({
+        action,
+        issuedAt: Date.now(),
+      }));
+    } catch {}
+  }
+
   function setVoiceStatus(message, isError = false) {
     voiceStatusEl.textContent = message || '';
     voiceStatusEl.classList.toggle('error', isError);
@@ -234,10 +244,12 @@ body{padding:10px}
     if (currentAudio && currentSpeakButton === button) {
       stopPlayback();
       statusEl.textContent = 'SISTEMA PRONTO';
+      requestWakeWordAction('resume');
       scheduleIdleHide();
       return;
     }
 
+    requestWakeWordAction('pause');
     stopPlayback();
     stopIdleTimer();
     const sequence = speechSequence;
@@ -283,6 +295,7 @@ body{padding:10px}
         if (currentAudio !== audio) return;
         stopPlayback();
         statusEl.textContent = 'SISTEMA PRONTO';
+        requestWakeWordAction('resume');
         scheduleIdleHide();
       };
       audio.onended = finish;
@@ -296,6 +309,7 @@ body{padding:10px}
       if (sequence !== speechSequence) return;
       stopPlayback();
       statusEl.textContent = 'SISTEMA PRONTO';
+      requestWakeWordAction('resume');
       if (!(error instanceof DOMException && error.name === 'AbortError')) {
         setVoiceStatus(error instanceof Error ? error.message : String(error), true);
       }
@@ -358,6 +372,7 @@ body{padding:10px}
       return;
     }
 
+    requestWakeWordAction('pause');
     stopPlayback();
     stopIdleTimer();
     const requestSequence = ++microphoneRequestSequence;
@@ -410,6 +425,7 @@ body{padding:10px}
           micState = 'idle';
           updateMicButton();
           statusEl.textContent = 'SISTEMA PRONTO';
+          requestWakeWordAction('resume');
           scheduleIdleHide();
           return;
         }
@@ -446,10 +462,12 @@ body{padding:10px}
             setVoiceStatus('Texto transcrito. Revise antes de enviar.');
           } else {
             setVoiceStatus('Nenhuma fala foi reconhecida.', true);
+            requestWakeWordAction('resume');
           }
         } catch (error) {
           if (!(error instanceof DOMException && error.name === 'AbortError')) {
             setVoiceStatus(error instanceof Error ? error.message : String(error), true);
+            requestWakeWordAction('resume');
           }
         } finally {
           if (transcriptionController === controller) transcriptionController = null;
@@ -487,6 +505,7 @@ body{padding:10px}
         : (error instanceof Error ? error.message : 'Não foi possível iniciar o microfone.');
       setVoiceStatus(message, true);
       statusEl.textContent = 'SISTEMA PRONTO';
+      requestWakeWordAction('resume');
       scheduleIdleHide();
     }
   }
@@ -633,6 +652,7 @@ body{padding:10px}
     const text = promptEl.value.trim();
     if (!text || streaming || !model) return;
     promptEl.value = '';
+    requestWakeWordAction('pause');
     stopPlayback();
     messages.push({ role: 'user', content: text });
     bubble('user', text);
@@ -645,6 +665,7 @@ body{padding:10px}
     const answerNode = bubble('assistant', '');
     let answer = '';
     const requestMessages = messages.slice(-24).map(({ role, content }) => ({ role, content }));
+    let handedOffToSpeech = false;
     try {
       const response = await request('/v1/chat/completions', {
         method: 'POST',
@@ -695,6 +716,7 @@ body{padding:10px}
       statusEl.textContent = 'SISTEMA PRONTO';
       statusEl.classList.remove('offline');
       if (settings.voiceAutoplay && settings.voiceOutputEnabled) {
+        handedOffToSpeech = true;
         void speakAnswer(spokenText, speakButton);
       }
     } catch (error) {
@@ -707,6 +729,7 @@ body{padding:10px}
     } finally {
       streaming = false;
       sendButton.disabled = !model || !promptEl.value.trim();
+      if (!handedOffToSpeech) requestWakeWordAction('resume');
       scheduleIdleHide();
       promptEl.focus();
     }
@@ -722,12 +745,30 @@ body{padding:10px}
     discardRecording();
     stopPlayback();
     setVoiceStatus('');
+    requestWakeWordAction('resume');
   });
   window.addEventListener('storage', (event) => {
     if (event.key === 'openjarvis-settings') refreshVoiceSettings();
   });
   micButton.addEventListener('click', () => { void toggleMicrophone(); });
+  window.addEventListener('jarvis-widget-wake-detected', () => {
+    if (!settings.speechEnabled) {
+      setVoiceStatus('Ative Speech-to-Text para falar com Jarvis.', true);
+      return;
+    }
+    statusEl.textContent = 'HEY JARVIS DETECTADO';
+    setVoiceStatus('Hey Jarvis reconhecido. Diga seu comando.');
+    void toggleMicrophone();
+  });
+  const wakeOnOpen = new URLSearchParams(window.location.search).get('wake') === '1';
   updateMicButton();
+  if (wakeOnOpen && settings.speechEnabled) {
+    window.setTimeout(() => {
+      statusEl.textContent = 'HEY JARVIS DETECTADO';
+      setVoiceStatus('Hey Jarvis reconhecido. Diga seu comando.');
+      void toggleMicrophone();
+    }, 500);
+  }
   $('form').addEventListener('submit', (event) => { event.preventDefault(); void send(); });
   promptEl.addEventListener('input', () => {
     registerActivity();

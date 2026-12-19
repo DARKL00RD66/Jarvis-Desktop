@@ -26,6 +26,7 @@ import { track, hashId } from './lib/analytics';
 import { offerAnalyticsChoice } from './lib/analytics-invitation';
 
 const NOTIFICATION_FEEDBACK_STORAGE_KEY = 'jarvis-ai-notification-feedback';
+const WAKE_WORD_COMMAND_STORAGE_KEY = 'jarvis-ai-wake-word-command';
 
 export default function App() {
   const [setupDone, setSetupDone] = useState(!isTauri());
@@ -100,15 +101,48 @@ export default function App() {
       });
     };
 
+    let wakeCommandQueue = Promise.resolve();
+    const processWakeWordCommand = (raw: string | null) => {
+      if (!raw) return;
+      let payload: { action?: string; issuedAt?: number };
+      try {
+        payload = JSON.parse(raw);
+      } catch {
+        try { localStorage.removeItem(WAKE_WORD_COMMAND_STORAGE_KEY); } catch {}
+        return;
+      }
+      try { localStorage.removeItem(WAKE_WORD_COMMAND_STORAGE_KEY); } catch {}
+      if (!payload.issuedAt || Date.now() - payload.issuedAt > 15_000) return;
+      if (payload.action !== 'pause' && payload.action !== 'resume') return;
+
+      const command = payload.action === 'pause'
+        ? 'pause_wake_word_monitor'
+        : 'resume_wake_word_monitor';
+      wakeCommandQueue = wakeCommandQueue.then(async () => {
+        const { invoke } = await import('@tauri-apps/api/core');
+        await invoke(command);
+      }).catch((error) => {
+        useAppStore.getState().addLogEntry({
+          timestamp: Date.now(),
+          level: 'warn',
+          category: 'server',
+          message: `Could not update wake-word listener: ${error instanceof Error ? error.message : String(error)}`,
+        });
+      });
+    };
+
     const handleStorage = (event: StorageEvent) => {
       if (event.key === NOTIFICATION_FEEDBACK_STORAGE_KEY) {
         processFeedback(event.newValue);
+      } else if (event.key === WAKE_WORD_COMMAND_STORAGE_KEY) {
+        processWakeWordCommand(event.newValue);
       }
     };
 
     window.addEventListener('storage', handleStorage);
     try {
       processFeedback(localStorage.getItem(NOTIFICATION_FEEDBACK_STORAGE_KEY));
+      processWakeWordCommand(localStorage.getItem(WAKE_WORD_COMMAND_STORAGE_KEY));
     } catch {
       // Storage may be unavailable in restricted WebView environments.
     }

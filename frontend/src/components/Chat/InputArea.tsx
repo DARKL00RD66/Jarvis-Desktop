@@ -180,6 +180,12 @@ export function InputArea() {
       return;
     }
 
+    if (isTauri()) {
+      void import('@tauri-apps/api/core')
+        .then(({ invoke }) => invoke('pause_wake_word_monitor'))
+        .catch(() => {});
+    }
+
     // Show the compact desktop widget when a conversation starts. This is
     // idempotent: it never hides a widget that is already open.
     if (isTauri()) {
@@ -540,7 +546,10 @@ export function InputArea() {
       abortRef.current = null;
       if (isTauri()) {
         void import('@tauri-apps/api/core')
-          .then(({ invoke }) => invoke('refresh_overlay_idle'))
+          .then(async ({ invoke }) => {
+            await invoke('refresh_overlay_idle');
+            await invoke('resume_wake_word_monitor');
+          })
           .catch(() => {});
       }
 
