@@ -3,6 +3,7 @@
 //! The caller must explicitly request inspection for a selected window. This
 //! module never reads control values, invokes controls, or sends input.
 
+use crate::desktop_control;
 use serde::Serialize;
 use std::collections::VecDeque;
 use std::ffi::c_void;
@@ -89,6 +90,7 @@ pub fn focus_element(
     expected_automation_id: &str,
     expected_control_type: i32,
 ) -> Result<(), String> {
+    desktop_control::ensure_active()?;
     if window_handle <= 0 {
         return Err("A valid desktop window handle is required".into());
     }
@@ -150,6 +152,7 @@ pub fn focus_element(
                             .into(),
                     );
                 }
+                desktop_control::ensure_active()?;
                 unsafe { child.SetFocus() }
                     .map_err(|error| format!("Windows could not focus this control: {error}"))?;
                 return Ok(());
@@ -241,6 +244,7 @@ pub fn invoke_button(
                 let invoke: IUIAutomationInvokePattern = pattern
                     .cast()
                     .map_err(|error| format!("Could not access the button action: {error}"))?;
+                desktop_control::ensure_active()?;
                 unsafe { invoke.Invoke() }
                     .map_err(|error| format!("Windows could not activate this button: {error}"))?;
                 return Ok(());

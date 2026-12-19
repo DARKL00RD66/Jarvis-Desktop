@@ -1,3 +1,4 @@
+mod desktop_control;
 #[cfg(target_os = "windows")]
 mod desktop_automation;
 #[cfg(target_os = "windows")]
@@ -4201,6 +4202,21 @@ async fn hide_overlay(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 // ---------------------------------------------------------------------------
+#[tauri::command]
+fn get_desktop_control_status() -> bool {
+    desktop_control::is_active()
+}
+
+#[tauri::command]
+fn start_desktop_control() -> bool {
+    desktop_control::start()
+}
+
+#[tauri::command]
+fn stop_desktop_control() -> bool {
+    desktop_control::stop()
+}
+
 #[cfg(target_os = "windows")]
 #[tauri::command]
 fn get_desktop_windows() -> Result<Vec<desktop_windows::DesktopWindow>, String> {
@@ -4564,6 +4580,9 @@ pub fn run() {
             set_wake_word_enabled,
             pause_wake_word_monitor,
             resume_wake_word_monitor,
+            get_desktop_control_status,
+            start_desktop_control,
+            stop_desktop_control,
             get_desktop_windows,
             get_foreground_desktop_window,
             inspect_desktop_window,

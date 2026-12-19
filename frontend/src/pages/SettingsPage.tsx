@@ -34,6 +34,9 @@ import {
   getWakeWordStatus,
   setWakeWordEnabled,
   focusDesktopElement,
+  getDesktopControlStatus,
+  startDesktopControl,
+  stopDesktopControl,
   invokeDesktopButton,
   getDesktopWindows,
   inspectDesktopWindow,
@@ -258,6 +261,31 @@ function DesktopInspectionSection() {
   const [focusMessage, setFocusMessage] = useState('');
   const [invokeBusy, setInvokeBusy] = useState<number | null>(null);
   const [invokeMessage, setInvokeMessage] = useState('');
+  const [controlActive, setControlActive] = useState(false);
+  const [controlBusy, setControlBusy] = useState(false);
+
+  useEffect(() => {
+    void getDesktopControlStatus().then(setControlActive).catch(() => setControlActive(false));
+  }, []);
+
+  const toggleControlSession = async () => {
+    setControlBusy(true);
+    setError('');
+    try {
+      const active = controlActive
+        ? await stopDesktopControl()
+        : await startDesktopControl();
+      setControlActive(active);
+      if (!active) {
+        setFocusMessage('Desktop control stopped. No new focus or button actions can start.');
+        setInvokeMessage('');
+      }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setControlBusy(false);
+    }
+  };
 
   const refreshWindows = async () => {
     setBusy(true);
@@ -293,7 +321,24 @@ function DesktopInspectionSection() {
   if (!isTauri()) return null;
 
   return (
-    <Section title="Desktop — inspection and focus">
+    <Section title="Desktop — inspection and control">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg p-3 mb-3" style={{ background: 'var(--color-bg-tertiary)', border: '1px solid var(--color-border)' }}>
+        <div className="min-w-0">
+          <div className="text-xs font-semibold" style={{ color: controlActive ? 'var(--color-success)' : 'var(--color-text)' }}>
+            {controlActive ? 'Jarvis desktop control is armed' : 'Jarvis desktop control is stopped'}
+          </div>
+          <p className="text-[11px] mt-1" style={{ color: 'var(--color-text-tertiary)' }}>
+            {controlActive
+              ? 'Confirmed Focus and Activate actions are enabled. Stop blocks new actions.'
+              : 'Start this session before using Focus or Activate. Each action still requires its own confirmation.'}
+          </p>
+        </div>
+        <button type="button" onClick={() => void toggleControlSession()} disabled={controlBusy}
+          className="px-3 py-1.5 rounded-lg text-xs font-semibold disabled:opacity-50"
+          style={{ background: controlActive ? 'var(--color-error)' : 'var(--color-accent)', color: 'white' }}>
+          {controlBusy ? 'Please wait…' : controlActive ? 'Stop control' : 'Start control'}
+        </button>
+      </div>
       <p className="text-xs mb-3" style={{ color: 'var(--color-text-tertiary)' }}>
         Lists visible windows and reads control labels on request. Focus moves only after you press Focus and confirm; field values are never read and buttons are activated only after a separate confirmation.
       </p>
@@ -354,7 +399,7 @@ function DesktopInspectionSection() {
                 <div className="flex items-center gap-2">
                   <span className="truncate flex-1">{element.name || element.automation_id || '(unnamed control)'}</span>
                   <span className="shrink-0 text-[10px]" style={{ color: 'var(--color-text-tertiary)' }}>{element.control_type_name || `Type ${element.control_type}`}</span>
-                  <button type="button" disabled={!canFocus || focusBusy !== null || !selected}
+                  <button type="button" disabled={!controlActive || !canFocus || focusBusy !== null || !selected}
                     onClick={() => {
                       if (!selected || !window.confirm(`Move keyboard focus to “${element.name || element.automation_id}” in “${selected.title}”?`)) return;
                       setFocusBusy(index); setFocusMessage('');
@@ -369,7 +414,7 @@ function DesktopInspectionSection() {
                   {element.control_type === 50000 && (
                     <button
                       type="button"
-                      disabled={!canFocus || invokeBusy !== null || !selected}
+                      disabled={!controlActive || !canFocus || invokeBusy !== null || !selected}
                       onClick={() => {
                         if (!selected) return;
                         const label = element.name || element.automation_id;

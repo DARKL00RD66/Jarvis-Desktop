@@ -1366,6 +1366,28 @@ export async function submitNotificationFeedback(
 
 
 // ---------------------------------------------------------------------------
+// Shared desktop-control session
+// ---------------------------------------------------------------------------
+
+export async function getDesktopControlStatus(): Promise<boolean> {
+  if (!isTauri()) return false;
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<boolean>('get_desktop_control_status');
+}
+
+export async function startDesktopControl(): Promise<boolean> {
+  if (!isTauri()) throw new Error('Desktop control is available in the desktop app only.');
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<boolean>('start_desktop_control');
+}
+
+export async function stopDesktopControl(): Promise<boolean> {
+  if (!isTauri()) return false;
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<boolean>('stop_desktop_control');
+}
+
+// ---------------------------------------------------------------------------
 // Shared Windows desktop observation
 // ---------------------------------------------------------------------------
 
