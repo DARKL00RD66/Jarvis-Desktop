@@ -1,5 +1,7 @@
 #[cfg(target_os = "windows")]
 mod windows_event_monitor;
+#[cfg(target_os = "windows")]
+mod wake_word_monitor;
 
 use jarvis_desktop_core::{
     EventPriority, Feedback, NotificationDecision, NotificationPolicy, ObservedEvent,
