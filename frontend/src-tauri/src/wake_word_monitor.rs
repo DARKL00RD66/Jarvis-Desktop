@@ -6,13 +6,13 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{mpsc, Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{Device, SampleFormat, Stream, StreamConfig};
-use micro_wakeword::{AUDIO_BLOCK_SAMPLES, Detector, SAMPLE_RATE};
+use micro_wakeword::{Detector, AUDIO_BLOCK_SAMPLES, SAMPLE_RATE};
 use rubato::audioadapter_buffers::direct::InterleavedSlice;
 use rubato::{Fft, FixedSync, Resampler};
 
@@ -291,9 +291,8 @@ impl AudioPipeline {
 
     fn push<T: Copy>(&mut self, data: &[T], convert: impl Fn(T) -> f32) -> Result<(), String> {
         for frame in data.chunks_exact(self.channels) {
-            self.pending_input.push(
-                frame.iter().copied().map(&convert).sum::<f32>() / self.channels as f32,
-            );
+            self.pending_input
+                .push(frame.iter().copied().map(&convert).sum::<f32>() / self.channels as f32);
         }
 
         while self.pending_input.len() >= self.input_frames {

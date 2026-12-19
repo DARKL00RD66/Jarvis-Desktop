@@ -1,7 +1,7 @@
 #[cfg(target_os = "windows")]
-mod windows_event_monitor;
-#[cfg(target_os = "windows")]
 mod wake_word_monitor;
+#[cfg(target_os = "windows")]
+mod windows_event_monitor;
 
 use jarvis_desktop_core::{
     EventPriority, Feedback, NotificationDecision, NotificationPolicy, ObservedEvent,
@@ -563,11 +563,9 @@ type SharedWakeWordRuntime = Arc<StdMutex<WakeWordRuntime>>;
 #[cfg(target_os = "windows")]
 const JARVIS_WAKE_WORD: &str = "Hey Jarvis";
 #[cfg(target_os = "windows")]
-const JARVIS_WAKE_MODEL: &[u8] =
-    include_bytes!("../resources/wakeword/hey_jarvis.tflite");
+const JARVIS_WAKE_MODEL: &[u8] = include_bytes!("../resources/wakeword/hey_jarvis.tflite");
 #[cfg(target_os = "windows")]
-const JARVIS_WAKE_CONFIG: &str =
-    include_str!("../resources/wakeword/hey_jarvis.json");
+const JARVIS_WAKE_CONFIG: &str = include_str!("../resources/wakeword/hey_jarvis.json");
 
 
 
@@ -720,8 +718,8 @@ fn start_wake_word_monitor(
 
     let app_handle = app.clone();
     let event_health = health.clone();
-    let monitor = match wake_word_monitor::WakeWordMonitor::start(config_path, move |event| {
-        match event {
+    let monitor =
+        match wake_word_monitor::WakeWordMonitor::start(config_path, move |event| match event {
             wake_word_monitor::WakeWordEvent::Detected { probability } => {
                 if let Ok(mut state) = event_health.lock() {
                     state.listening = false;
@@ -743,17 +741,16 @@ fn start_wake_word_monitor(
                 }
                 eprintln!("Jarvis AI wake-word monitor stopped: {error}");
             }
-        }
-    }) {
-        Ok(monitor) => monitor,
-        Err(error) => {
-            if let Ok(mut state) = health.lock() {
-                state.listening = false;
-                state.last_error = Some(error.clone());
+        }) {
+            Ok(monitor) => monitor,
+            Err(error) => {
+                if let Ok(mut state) = health.lock() {
+                    state.listening = false;
+                    state.last_error = Some(error.clone());
+                }
+                return Err(error);
             }
-            return Err(error);
-        }
-    };
+        };
 
     guard.monitor = Some(monitor);
     Ok(())
@@ -3843,9 +3840,8 @@ fn create_windows_widget(
         if let Some(window) = app_handle.get_webview_window("widget") {
             show_existing_windows_widget(&window);
             if initial_wake {
-                let _ = window.eval(
-                    "window.dispatchEvent(new Event('jarvis-widget-wake-detected'))",
-                );
+                let _ =
+                    window.eval("window.dispatchEvent(new Event('jarvis-widget-wake-detected'))");
             }
             return;
         }
@@ -3853,10 +3849,7 @@ fn create_windows_widget(
         let mut query = Vec::new();
         if let Some(notice) = initial_notice.as_ref() {
             match serde_json::to_string(notice) {
-                Ok(payload) => query.push(format!(
-                    "notice={}",
-                    encode_query_component(&payload)
-                )),
+                Ok(payload) => query.push(format!("notice={}", encode_query_component(&payload))),
                 Err(error) => {
                     eprintln!("Could not encode Jarvis AI notice for the widget: {error}");
                 }
@@ -3935,9 +3928,7 @@ fn show_windows_widget_with_notice(app: &tauri::AppHandle, notice: &ProactiveNot
 fn show_windows_widget_with_wake(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("widget") {
         show_existing_windows_widget(&window);
-        let _ = window.eval(
-            "window.dispatchEvent(new Event('jarvis-widget-wake-detected'))",
-        );
+        let _ = window.eval("window.dispatchEvent(new Event('jarvis-widget-wake-detected'))");
     } else {
         create_windows_widget(app, None, true);
     }
@@ -4323,10 +4314,8 @@ pub fn run() {
                 runtime.preferences = saved_wake_word_preferences;
             }
             if wake_word_enabled {
-                if let Err(error) = start_wake_word_monitor(
-                    app.handle(),
-                    &setup_wake_word_runtime,
-                ) {
+                if let Err(error) = start_wake_word_monitor(app.handle(), &setup_wake_word_runtime)
+                {
                     eprintln!("Jarvis AI wake-word listening is unavailable: {error}");
                 }
             }
