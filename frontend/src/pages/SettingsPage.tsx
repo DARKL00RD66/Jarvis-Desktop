@@ -33,6 +33,7 @@ import {
   setProactiveNotificationPreferences,
   getWakeWordStatus,
   setWakeWordEnabled,
+  focusDesktopElement,
   getDesktopWindows,
   inspectDesktopWindow,
   type DesktopWindowInfo,
@@ -252,6 +253,8 @@ function DesktopInspectionSection() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [loaded, setLoaded] = useState(false);
+  const [focusBusy, setFocusBusy] = useState<number | null>(null);
+  const [focusMessage, setFocusMessage] = useState('');
 
   const refreshWindows = async () => {
     setBusy(true);
@@ -287,10 +290,9 @@ function DesktopInspectionSection() {
   if (!isTauri()) return null;
 
   return (
-    <Section title="Desktop — read-only inspection">
+    <Section title="Desktop — inspection and focus">
       <p className="text-xs mb-3" style={{ color: 'var(--color-text-tertiary)' }}>
-        Lists visible windows and, when requested, reads accessible control labels and types.
-        It does not capture screenshots, read field contents, or interact with controls.
+        Lists visible windows and reads control labels on request. Focus moves only after you press Focus and confirm; field values are never read and controls are never activated.
       </p>
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <button
@@ -340,29 +342,39 @@ function DesktopInspectionSection() {
         </div>
       )}
       {elements.length > 0 && (
-        <div className="max-h-72 overflow-y-auto rounded-lg p-2 grid gap-1"
-          style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)' }}>
-          <div className="text-[10px] mb-1" style={{ color: 'var(--color-text-tertiary)' }}>
-            {elements.length} elements found · labels only, no field values
-          </div>
-          {elements.map((element, index) => (
-            <div key={index} className="px-2 py-1 rounded text-xs"
-              style={{ opacity: element.is_offscreen ? 0.45 : 1, color: 'var(--color-text)' }}>
-              <div className="flex items-center gap-2">
-                <span className="truncate flex-1">{element.name || element.automation_id || '(unnamed control)'}</span>
-                <span className="shrink-0 text-[10px]" style={{ color: 'var(--color-text-tertiary)' }}>
-                  {element.control_type_name || `Type ${element.control_type}`}
-                </span>
+        <div className="max-h-72 overflow-y-auto rounded-lg p-2 grid gap-1" style={{ background: 'var(--color-bg)', border: '1px solid var(--color-border)' }}>
+          <div className="text-[10px] mb-1" style={{ color: 'var(--color-text-tertiary)' }}>{elements.length} elements found · labels only, no field values</div>
+          {elements.map((element, index) => {
+            const canFocus = !!(element.name || element.automation_id) && element.is_enabled && !element.is_offscreen && !element.is_password;
+            return (
+              <div key={index} className="px-2 py-1 rounded text-xs" style={{ opacity: element.is_offscreen ? 0.45 : 1, color: 'var(--color-text)' }}>
+                <div className="flex items-center gap-2">
+                  <span className="truncate flex-1">{element.name || element.automation_id || '(unnamed control)'}</span>
+                  <span className="shrink-0 text-[10px]" style={{ color: 'var(--color-text-tertiary)' }}>{element.control_type_name || `Type ${element.control_type}`}</span>
+                  <button type="button" disabled={!canFocus || focusBusy !== null || !selected}
+                    onClick={() => {
+                      if (!selected || !window.confirm(`Move keyboard focus to “${element.name || element.automation_id}” in “${selected.title}”?`)) return;
+                      setFocusBusy(index); setFocusMessage('');
+                      void focusDesktopElement(selected.handle, index, element)
+                        .then(() => setFocusMessage(`Keyboard focus moved to ${element.name || element.automation_id}.`))
+                        .catch((reason) => setFocusMessage(reason instanceof Error ? reason.message : String(reason)))
+                        .finally(() => setFocusBusy(null));
+                    }}
+                    className="shrink-0 px-2 py-1 rounded disabled:opacity-40" style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)' }}>
+                    {focusBusy === index ? 'Focusing…' : 'Focus'}
+                  </button>
+                </div>
+                <div className="text-[10px]" style={{ color: 'var(--color-text-tertiary)' }}>
+                  {element.is_enabled ? 'Enabled' : 'Disabled'} · depth {element.depth}
+                  {element.is_password ? ' · password field (value not read)' : ''}
+                  {element.is_offscreen ? ' · offscreen' : ''}
+                </div>
               </div>
-              <div className="text-[10px]" style={{ color: 'var(--color-text-tertiary)' }}>
-                {element.is_enabled ? 'Enabled' : 'Disabled'} · depth {element.depth}
-                {element.is_password ? ' · password field (value not read)' : ''}
-                {element.is_offscreen ? ' · offscreen' : ''}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
+      {focusMessage && <p role="status" className="text-xs mt-2" style={{ color: 'var(--color-text-secondary)' }}>{focusMessage}</p>}
       {loaded && windows.length === 0 && !error && (
         <p className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
           No titled visible windows were found.

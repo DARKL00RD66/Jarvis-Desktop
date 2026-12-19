@@ -1411,6 +1411,14 @@ export async function inspectDesktopWindow(windowHandle: number): Promise<Deskto
   const { invoke } = await import('@tauri-apps/api/core');
   return invoke<DesktopElementInfo[]>('inspect_desktop_window', { windowHandle });
 }
+/** Focus a previously inspected control after the native layer revalidates its identity. */
+export async function focusDesktopElement(windowHandle: number, elementIndex: number, element: DesktopElementInfo): Promise<void> {
+  if (!isTauri()) throw new Error('Desktop control is available in the desktop app only.');
+  if (!Number.isSafeInteger(windowHandle) || windowHandle <= 0 || !Number.isSafeInteger(elementIndex) || elementIndex < 0) throw new Error('Invalid desktop control target');
+  if ((!element.name && !element.automation_id) || !element.is_enabled || element.is_offscreen || element.is_password) throw new Error('This control is not eligible for keyboard focus.');
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('focus_desktop_element', { windowHandle, elementIndex, expectedName: element.name, expectedAutomationId: element.automation_id, expectedControlType: element.control_type });
+}
 
 // ---------------------------------------------------------------------------
 // Local wake-word listener (Windows desktop)

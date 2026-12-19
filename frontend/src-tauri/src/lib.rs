@@ -4238,6 +4238,17 @@ fn inspect_desktop_window(
 fn inspect_desktop_window(_window_handle: isize) -> Result<Vec<serde_json::Value>, String> {
     Ok(Vec::new())
 }
+#[cfg(target_os = "windows")]
+#[tauri::command]
+fn focus_desktop_element(window_handle: isize, element_index: usize, expected_name: String, expected_automation_id: String, expected_control_type: i32) -> Result<(), String> {
+    desktop_automation::focus_element(window_handle, element_index, &expected_name, &expected_automation_id, expected_control_type)
+}
+
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+fn focus_desktop_element(_window_handle: isize, _element_index: usize, _expected_name: String, _expected_automation_id: String, _expected_control_type: i32) -> Result<(), String> {
+    Err("Desktop control is available on Windows only.".into())
+}
 
 // App entry point
 // ---------------------------------------------------------------------------
@@ -4509,6 +4520,7 @@ pub fn run() {
             get_desktop_windows,
             get_foreground_desktop_window,
             inspect_desktop_window,
+            focus_desktop_element,
             hide_overlay,
             get_overlay_conversation,
         ])

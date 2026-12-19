@@ -77,6 +77,57 @@ fn describe_element(element: &IUIAutomationElement, depth: u8) -> DesktopElement
     }
 }
 
+/// Move keyboard focus to a previously inspected element after validating its identity.
+/// Only enabled, visible, non-password elements can receive focus.
+pub fn focus_element(
+    window_handle: isize,
+    element_index: usize,
+    expected_name: &str,
+    expected_automation_id: &str,
+    expected_control_type: i32,
+) -> Result<(), String> {
+    if window_handle <= 0 { return Err("A valid desktop window handle is required".into()); }
+    if expected_name.is_empty() && expected_automation_id.is_empty() { return Err("The target must have a name or AutomationId".into()); }
+    if element_index >= MAX_ELEMENTS { return Err("The selected element is outside the inspection limit".into()); }
+    let initialization = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    initialization.ok().map_err(|error| format!("Could not initialize UI Automation: {error}"))?;
+    let _apartment = ComApartment;
+    let automation: IUIAutomation = unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER) }
+        .map_err(|error| format!("Could not create UI Automation client: {error}"))?;
+    let hwnd = HWND(window_handle as *mut c_void);
+    let root = unsafe { automation.ElementFromHandle(hwnd) }
+        .map_err(|error| format!("The selected window is no longer available: {error}"))?;
+    let condition = unsafe { automation.CreateTrueCondition() }
+        .map_err(|error| format!("Could not create UI Automation condition: {error}"))?;
+    let mut pending = VecDeque::from([(root, 0u8)]);
+    let mut current_index = 0usize;
+    while let Some((parent, depth)) = pending.pop_front() {
+        if depth >= MAX_DEPTH { continue; }
+        let children = match unsafe { parent.FindAll(TreeScope_Children, &condition) } { Ok(children) => children, Err(_) => continue };
+        let length = unsafe { children.Length() }.unwrap_or_default().max(0) as usize;
+        for child_index in 0..length {
+            if current_index >= MAX_ELEMENTS { return Err("The target is no longer within the inspection limit".into()); }
+            let child = match unsafe { children.GetElement(child_index as i32) } {
+                Ok(child) => child, Err(_) => { current_index += 1; continue; }
+            };
+            if current_index == element_index {
+                let current = describe_element(&child, depth + 1);
+                if current.name != expected_name || current.automation_id != expected_automation_id || current.control_type != expected_control_type {
+                    return Err("The window changed since inspection. Refresh the controls and try again.".into());
+                }
+                if !current.is_enabled || current.is_offscreen || current.is_password {
+                    return Err("This control is disabled, offscreen, or protected and cannot be focused.".into());
+                }
+                unsafe { child.SetFocus() }.map_err(|error| format!("Windows could not focus this control: {error}"))?;
+                return Ok(());
+            }
+            current_index += 1;
+            pending.push_back((child, depth + 1));
+        }
+    }
+    Err("The selected control could not be found. Refresh the inspection and try again.".into())
+}
+
 /// Inspect at most 160 elements and four child levels of a selected window.
 pub fn inspect_window(window_handle: isize) -> Result<Vec<DesktopElement>, String> {
     if window_handle <= 0 {
