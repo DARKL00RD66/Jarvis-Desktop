@@ -4235,9 +4235,7 @@ fn inspect_desktop_window(
 
 #[cfg(not(target_os = "windows"))]
 #[tauri::command]
-fn inspect_desktop_window(
-    _window_handle: isize,
-) -> Result<Vec<serde_json::Value>, String> {
+fn inspect_desktop_window(_window_handle: isize) -> Result<Vec<serde_json::Value>, String> {
     Ok(Vec::new())
 }
 

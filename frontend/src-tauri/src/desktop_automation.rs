@@ -9,8 +9,7 @@ use std::ffi::c_void;
 use windows::core::BSTR;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{
-    CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
-    COINIT_MULTITHREADED,
+    CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
 };
 use windows::Win32::UI::Accessibility::{
     CUIAutomation, IUIAutomation, IUIAutomationElement, TreeScope_Children,
@@ -88,10 +87,9 @@ pub fn inspect_window(window_handle: isize) -> Result<Vec<DesktopElement>, Strin
         .map_err(|error| format!("Could not initialize UI Automation: {error}"))?;
     let _apartment = ComApartment;
 
-    let automation: IUIAutomation = unsafe {
-        CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)
-    }
-    .map_err(|error| format!("Could not create UI Automation client: {error}"))?;
+    let automation: IUIAutomation =
+        unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER) }
+            .map_err(|error| format!("Could not create UI Automation client: {error}"))?;
 
     let hwnd = HWND(window_handle as *mut c_void);
     let root = unsafe { automation.ElementFromHandle(hwnd) }
