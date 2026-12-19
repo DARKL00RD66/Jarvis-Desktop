@@ -48,3 +48,15 @@ def test_nim_engine_discovery_uses_configured_host():
         assert engine._host == "https://nim.example.test"
     finally:
         engine.close()
+
+
+def test_nim_environment_host_overrides_configured_host(monkeypatch):
+    monkeypatch.setenv("NIM_HOST", "http://localhost:8000")
+
+    config = JarvisConfig()
+    config.engine.nim.host = "https://nim.example.test"
+    engine = _make_engine("nim", config)
+    try:
+        assert engine._host == "http://localhost:8000"
+    finally:
+        engine.close()

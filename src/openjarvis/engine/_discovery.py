@@ -43,7 +43,11 @@ def _make_engine(key: str, config: JarvisConfig) -> InferenceEngine:
         # again after such a reset.
         from openjarvis.engine.nim import NIMEngine
 
-        EngineRegistry.register_value("nim", NIMEngine)
+        try:
+            EngineRegistry.register_value("nim", NIMEngine)
+        except ValueError:
+            # Another discovery call may have restored the entry concurrently.
+            pass
 
     cls = EngineRegistry.get(key)
 

@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import tomllib
-
 from fastapi.testclient import TestClient
+
 from openjarvis.core.config import JarvisConfig
 from openjarvis.engine.adaptive_failover import AdaptiveFailoverEngine
 from openjarvis.server.app import create_app
