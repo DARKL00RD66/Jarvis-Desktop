@@ -13,12 +13,12 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::UI::Accessibility::{
     CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern,
-    TreeScope_Children,
+    TreeScope_Children, UIA_PATTERN_ID,
 };
 
 const MAX_ELEMENTS: usize = 160;
 const MAX_DEPTH: u8 = 4;
-const UIA_INVOKE_PATTERN_ID: i32 = 10000;
+const UIA_INVOKE_PATTERN_ID: UIA_PATTERN_ID = UIA_PATTERN_ID(10000);
 const UIA_BUTTON_CONTROL_TYPE_ID: i32 = 50000;
 
 #[derive(Debug, Clone, Serialize)]
