@@ -1485,7 +1485,7 @@ export async function invokeDesktopButton(windowHandle: number, elementIndex: nu
   const { invoke } = await import('@tauri-apps/api/core');
   await invoke('invoke_desktop_button', { windowHandle, elementIndex, expectedName: element.name, expectedAutomationId: element.automation_id, expectedControlType: element.control_type });
 }
-\n
+
 /** Type plain text into the currently focused control after an explicit user approval. */
 export async function desktopTypeText(text: string, confirmed: boolean): Promise<void> {
   if (!isTauri()) throw new Error('Desktop input is available in the desktop app only.');
