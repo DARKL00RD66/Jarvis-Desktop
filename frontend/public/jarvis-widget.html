@@ -483,6 +483,7 @@ body{padding:10px}
       mediaRecorder.onerror = () => {
         discardRecording();
         setVoiceStatus('A gravação de áudio falhou.', true);
+        requestWakeWordAction('resume');
         scheduleIdleHide();
       };
       // Emit one chunk per second so memory usage can be checked while recording.

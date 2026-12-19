@@ -1229,7 +1229,7 @@ export function SettingsPage() {
                   ? 'Enable Speech-to-Text first.'
                   : wakeWordStatus?.listening
                     ? 'Microphone active: detecting Hey Jarvis locally. Audio is not sent to a server until the wake word is detected.'
-                    : wakeWordStatus?.lastError || 'When detected, the widget opens and starts voice capture. Command transcription uses your configured speech backend.'}
+                    : wakeWordStatus?.lastError || 'When detected, the widget opens and starts voice capture. Command transcription uses your configured speech backend. The model was trained for English, so recognition may vary with accent.'}
             </p>
             {wakeWordError && (
               <p role="alert" className="text-xs mb-3 px-1" style={{ color: 'var(--color-error)' }}>
