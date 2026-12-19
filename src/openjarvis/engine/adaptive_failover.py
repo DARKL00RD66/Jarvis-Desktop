@@ -48,7 +48,9 @@ def _is_quality_task(messages: Sequence[Any]) -> bool:
 
         result = score_complexity(query)
         signals = result.signals
-        return bool(signals.get("has_code") or signals.get("has_math") or result.score >= 0.55)
+        has_code = signals.get("has_code")
+        has_math = signals.get("has_math")
+        return bool(has_code or has_math or result.score >= 0.55)
     except Exception:
         return False
 
