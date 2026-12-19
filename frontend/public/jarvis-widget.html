@@ -49,7 +49,18 @@ body{padding:10px}
 #prompt::placeholder{color:#66859a}
 #send{width:34px;height:34px;border:0;border-radius:11px;background:linear-gradient(135deg,#22b9e8,#176baf);color:#fff;font-size:17px;font-weight:700;cursor:pointer;box-shadow:0 0 14px rgba(17,161,225,.2)}
 #send:disabled{opacity:.36;cursor:default;box-shadow:none}
-.hint{padding:9px 0 0;text-align:center;color:#52758a;font-size:8px;letter-spacing:1px}
+.voice-button{width:34px;height:34px;flex-shrink:0;border:1px solid rgba(87,184,224,.22);border-radius:11px;background:rgba(20,70,96,.28);color:#85cce8;display:grid;place-items:center;cursor:pointer}
+.voice-button:hover{background:rgba(44,142,184,.24);color:#effbff}
+.voice-button[hidden]{display:none}
+.voice-button[aria-pressed="true"]{background:rgba(209,79,90,.9);border-color:rgba(255,150,155,.4);color:#fff;animation:micPulse 1.4s ease-in-out infinite}
+.voice-button:disabled{opacity:.35;cursor:default}
+@keyframes micPulse{0%,100%{box-shadow:0 0 0 0 rgba(242,95,109,.1)}50%{box-shadow:0 0 0 5px rgba(242,95,109,.12)}}
+.voice-status{min-height:12px;padding:5px 3px 0;text-align:center;color:#6e9fb5;font-size:9px;letter-spacing:.5px}
+.voice-status.error{color:#ffb6b6}
+.speak-button{display:inline-flex;align-items:center;gap:5px;margin-top:9px;padding:5px 9px;border:1px solid rgba(90,180,220,.25);border-radius:8px;background:rgba(15,75,106,.28);color:#91d8f2;font-size:9px;cursor:pointer}
+.speak-button:hover{background:rgba(40,138,184,.22);color:#fff}
+.speak-button:disabled{opacity:.45;cursor:default}
+.hint{padding:7px 0 0;text-align:center;color:#52758a;font-size:8px;letter-spacing:1px}
 .offline{color:#ffca8a}
 @media(max-height:500px){.hero{padding:8px}.logo-wrap{width:90px;height:90px}}
 </style>
@@ -72,9 +83,16 @@ body{padding:10px}
   <footer class="composer">
     <div class="model-line"><span>MODELO ATIVO</span><select id="model" aria-label="Modelo de IA"><option>Carregando...</option></select></div>
     <form class="input-row" id="form">
+      <button class="voice-button" id="mic" type="button" aria-label="Iniciar gravação" aria-pressed="false" title="Falar com Jarvis" hidden>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <path d="M5 3a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0V3z"/>
+          <path d="M3.5 6.5A.5.5 0 0 1 4 7v1a4 4 0 0 0 8 0V7a.5.5 0 0 1 1 0v1a5 5 0 0 1-4.5 4.975V15h3a.5.5 0 0 1 0 1h-7a.5.5 0 0 1 0-1h3v-2.025A5 5 0 0 1 3 8V7a.5.5 0 0 1 .5-.5z"/>
+        </svg>
+      </button>
       <textarea id="prompt" rows="1" placeholder="Como posso ajudar?" aria-label="Mensagem para Jarvis"></textarea>
       <button id="send" type="submit" aria-label="Enviar mensagem" disabled>↑</button>
     </form>
+    <div class="voice-status" id="voice-status" aria-live="polite"></div>
     <div class="hint">CTRL + SHIFT + ESPAÇO · MOSTRAR / OCULTAR</div>
   </footer>
 </main>
@@ -86,6 +104,8 @@ body{padding:10px}
   const sendButton = $('send');
   const modelSelect = $('model');
   const statusEl = $('status');
+  const micButton = $('mic');
+  const voiceStatusEl = $('voice-status');
   const STORAGE_KEY = 'jarvis-ai-widget-messages';
   let settings = {};
   try { settings = JSON.parse(localStorage.getItem('openjarvis-settings') || '{}'); } catch {}
@@ -95,6 +115,14 @@ body{padding:10px}
   let model = '';
   let messages = [];
   let streaming = false;
+  let micState = 'idle';
+  let mediaRecorder = null;
+  let mediaStream = null;
+  let audioChunks = [];
+  let currentAudio = null;
+  let currentAudioUrl = null;
+  let currentSpeakButton = null;
+  let ttsAvailable = null;
   let idleTimer = 0;
   const IDLE_TIMEOUT_MS = 120_000;
 
@@ -107,15 +135,15 @@ body{padding:10px}
 
   function scheduleIdleHide() {
     stopIdleTimer();
-    if (streaming) return;
+    if (streaming || micState !== 'idle' || currentAudio) return;
     idleTimer = window.setTimeout(() => {
       idleTimer = 0;
-      // Keep a draft visible; otherwise return the compact companion to idle.
-      if (streaming || promptEl.value.trim()) {
+      // Keep drafts, recordings, transcription and playback visible.
+      if (streaming || micState !== 'idle' || currentAudio || promptEl.value.trim()) {
         scheduleIdleHide();
         return;
       }
-      window.close();
+      hideWidget();
     }, IDLE_TIMEOUT_MS);
   }
 
@@ -130,7 +158,267 @@ body{padding:10px}
         target.username || target.password || boundary.username || boundary.password) {
       throw new Error('O endereço da API configurado não é válido.');
     }
-    return fetch(target.href, { ...init, headers: { ...headers, ...(init.headers || {}) } });
+    const requestHeaders = { ...headers, ...(init.headers || {}) };
+    // The browser must add the multipart boundary for FormData uploads.
+    if (init.body instanceof FormData) {
+      for (const key of Object.keys(requestHeaders)) {
+        if (key.toLowerCase() === 'content-type') delete requestHeaders[key];
+      }
+    }
+    return fetch(target.href, { ...init, headers: requestHeaders });
+  }
+
+  function setVoiceStatus(message, isError = false) {
+    voiceStatusEl.textContent = message || '';
+    voiceStatusEl.classList.toggle('error', isError);
+  }
+
+  function updateMicButton() {
+    micButton.hidden = !settings.speechEnabled;
+    micButton.setAttribute('aria-pressed', String(micState === 'recording'));
+    micButton.disabled = micState === 'transcribing';
+    micButton.title = micState === 'recording' ? 'Parar gravação' : 'Falar com Jarvis';
+    micButton.setAttribute('aria-label', micState === 'recording' ? 'Parar gravação' : 'Iniciar gravação');
+  }
+
+  function stopPlayback() {
+    if (currentAudio) {
+      currentAudio.onended = null;
+      currentAudio.onerror = null;
+      currentAudio.pause();
+      currentAudio.src = '';
+      currentAudio = null;
+    }
+    if (currentAudioUrl) {
+      URL.revokeObjectURL(currentAudioUrl);
+      currentAudioUrl = null;
+    }
+    if (currentSpeakButton) {
+      currentSpeakButton.textContent = '▶ Ouvir';
+      currentSpeakButton.setAttribute('aria-pressed', 'false');
+      currentSpeakButton = null;
+    }
+  }
+
+  function cleanForSpeech(value) {
+    return String(value || '')
+      .replace(/```[\s\S]*?```/g, 'Bloco de código omitido.')
+      .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '$1')
+      .replace(/https?:\/\/\S+/g, 'link')
+      .replace(/\*\*|__|~~|\*|_|\`|^#+\s*/gm, '')
+      .trim();
+  }
+
+  async function speakAnswer(answerText, button) {
+    if (!settings.voiceOutputEnabled) return;
+    const text = cleanForSpeech(answerText);
+    if (!text) return;
+
+    if (currentAudio && currentSpeakButton === button) {
+      stopPlayback();
+      statusEl.textContent = 'SISTEMA PRONTO';
+      scheduleIdleHide();
+      return;
+    }
+
+    stopPlayback();
+    stopIdleTimer();
+    if (button) {
+      currentSpeakButton = button;
+      button.textContent = 'Preparando áudio…';
+      button.disabled = true;
+    }
+    statusEl.textContent = 'PREPARANDO VOZ';
+
+    try {
+      const response = await request('/v1/speech/synthesize', {
+        method: 'POST',
+        body: JSON.stringify({ text }),
+      });
+      if (!response.ok) {
+        let detail = 'Falha ao gerar áudio (HTTP ' + response.status + ').';
+        try { const payload = await response.json(); if (payload.detail) detail = String(payload.detail); } catch {}
+        throw new Error(detail);
+      }
+
+      const blob = await response.blob();
+      if (!blob.size) throw new Error('O serviço de voz não retornou áudio.');
+      currentAudioUrl = URL.createObjectURL(blob);
+      const audio = new Audio(currentAudioUrl);
+      currentAudio = audio;
+      if (button) {
+        button.disabled = false;
+        button.textContent = '■ Parar áudio';
+        button.setAttribute('aria-pressed', 'true');
+      }
+      statusEl.textContent = 'FALANDO';
+
+      const finish = () => {
+        if (currentAudio !== audio) return;
+        stopPlayback();
+        statusEl.textContent = 'SISTEMA PRONTO';
+        scheduleIdleHide();
+      };
+      audio.onended = finish;
+      audio.onerror = () => {
+        if (currentAudio !== audio) return;
+        finish();
+        setVoiceStatus('Não foi possível reproduzir o áudio.', true);
+      };
+      await audio.play();
+    } catch (error) {
+      stopPlayback();
+      statusEl.textContent = 'SISTEMA PRONTO';
+      setVoiceStatus(error instanceof Error ? error.message : String(error), true);
+      scheduleIdleHide();
+    } finally {
+      if (button && currentSpeakButton !== button) button.disabled = false;
+    }
+  }
+
+  function addSpeakControl(node, answerText) {
+    if (!settings.voiceOutputEnabled) return null;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'speak-button';
+    button.textContent = '▶ Ouvir';
+    button.setAttribute('aria-pressed', 'false');
+    button.addEventListener('click', () => { void speakAnswer(answerText, button); });
+    node.appendChild(button);
+    return button;
+  }
+
+  function discardRecording() {
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+      mediaRecorder.onstop = null;
+      try { mediaRecorder.stop(); } catch {}
+    }
+    if (mediaStream) {
+      mediaStream.getTracks().forEach((track) => track.stop());
+      mediaStream = null;
+    }
+    mediaRecorder = null;
+    audioChunks = [];
+    micState = 'idle';
+    updateMicButton();
+  }
+
+  async function toggleMicrophone() {
+    if (!settings.speechEnabled || micState === 'transcribing') return;
+
+    if (micState === 'recording') {
+      if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
+      return;
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setVoiceStatus('A gravação de áudio não está disponível neste ambiente.', true);
+      return;
+    }
+
+    stopPlayback();
+    stopIdleTimer();
+    setVoiceStatus('Solicitando acesso ao microfone…');
+    try {
+      mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4']
+        .find((candidate) => MediaRecorder.isTypeSupported(candidate));
+      mediaRecorder = new MediaRecorder(mediaStream, mimeType ? { mimeType } : undefined);
+      audioChunks = [];
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) audioChunks.push(event.data);
+      };
+      mediaRecorder.onstop = async () => {
+        const recorder = mediaRecorder;
+        const blobType = recorder?.mimeType || 'audio/webm';
+        const extension = blobType.includes('mp4') ? 'm4a' : 'webm';
+        if (mediaStream) {
+          mediaStream.getTracks().forEach((track) => track.stop());
+          mediaStream = null;
+        }
+        micState = 'transcribing';
+        updateMicButton();
+        setVoiceStatus('Transcrevendo…');
+        statusEl.textContent = 'TRANSCRITANDO VOZ';
+
+        const recording = new Blob(audioChunks, { type: blobType });
+        audioChunks = [];
+        try {
+          const formData = new FormData();
+          formData.append('file', recording, 'recording.' + extension);
+          const response = await request('/v1/speech/transcribe', {
+            method: 'POST',
+            body: formData,
+          });
+          if (!response.ok) {
+            let detail = 'Falha na transcrição (HTTP ' + response.status + ').';
+            try { const payload = await response.json(); if (payload.detail) detail = String(payload.detail); } catch {}
+            throw new Error(detail);
+          }
+          const result = await response.json();
+          const transcript = String(result.text || '').trim();
+          if (transcript) {
+            promptEl.value = promptEl.value ? promptEl.value + ' ' + transcript : transcript;
+            promptEl.dispatchEvent(new Event('input', { bubbles: true }));
+            promptEl.focus();
+            setVoiceStatus('Texto transcrito. Revise antes de enviar.');
+          } else {
+            setVoiceStatus('Nenhuma fala foi reconhecida.', true);
+          }
+        } catch (error) {
+          setVoiceStatus(error instanceof Error ? error.message : String(error), true);
+        } finally {
+          mediaRecorder = null;
+          micState = 'idle';
+          updateMicButton();
+          statusEl.textContent = 'SISTEMA PRONTO';
+          scheduleIdleHide();
+        }
+      };
+      mediaRecorder.onerror = () => {
+        discardRecording();
+        setVoiceStatus('A gravação de áudio falhou.', true);
+        scheduleIdleHide();
+      };
+      mediaRecorder.start();
+      micState = 'recording';
+      updateMicButton();
+      statusEl.textContent = 'OUVINDO';
+      setVoiceStatus('Gravando. Pressione o microfone novamente para parar.');
+    } catch (error) {
+      discardRecording();
+      const message = error instanceof Error && error.name === 'NotAllowedError'
+        ? 'Acesso ao microfone negado. Verifique a permissão do Windows.'
+        : (error instanceof Error ? error.message : 'Não foi possível iniciar o microfone.');
+      setVoiceStatus(message, true);
+      statusEl.textContent = 'SISTEMA PRONTO';
+      scheduleIdleHide();
+    }
+  }
+
+  function hideWidget() {
+    discardRecording();
+    stopPlayback();
+    window.close();
+  }
+
+  function refreshVoiceSettings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('openjarvis-settings') || '{}');
+      const previousSpeech = !!settings.speechEnabled;
+      const previousOutput = !!settings.voiceOutputEnabled;
+      settings = { ...settings, ...saved };
+      updateMicButton();
+      if (previousSpeech && !settings.speechEnabled && micState !== 'idle') {
+        discardRecording();
+        setVoiceStatus('Microfone desativado nas configurações.');
+      }
+      if (previousOutput && !settings.voiceOutputEnabled) {
+        stopPlayback();
+        document.querySelectorAll('.speak-button').forEach((button) => { button.remove(); });
+      }
+    } catch {}
   }
 
   function bubble(role, content, extraClass = '') {
@@ -144,7 +432,10 @@ body{padding:10px}
 
   function renderSaved() {
     messagesEl.replaceChildren();
-    for (const item of messages) bubble(item.role === 'user' ? 'user' : 'assistant', item.content || '');
+    for (const item of messages) {
+      const node = bubble(item.role === 'user' ? 'user' : 'assistant', item.content || '');
+      if (item.role === 'assistant') addSpeakControl(node, item.content || '');
+    }
   }
 
   function showNotice(notice) {
@@ -248,6 +539,7 @@ body{padding:10px}
     const text = promptEl.value.trim();
     if (!text || streaming || !model) return;
     promptEl.value = '';
+    stopPlayback();
     messages.push({ role: 'user', content: text });
     bubble('user', text);
     persist();
@@ -304,8 +596,13 @@ body{padding:10px}
       messages.push({ role: 'assistant', content: answer || 'Não recebi conteúdo nesta resposta.' });
       answerNode.textContent = answer || 'Não recebi conteúdo nesta resposta.';
       persist();
+      const spokenText = answer || 'Não recebi conteúdo nesta resposta.';
+      const speakButton = addSpeakControl(answerNode, spokenText);
       statusEl.textContent = 'SISTEMA PRONTO';
       statusEl.classList.remove('offline');
+      if (settings.voiceAutoplay && settings.voiceOutputEnabled) {
+        void speakAnswer(spokenText, speakButton);
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       answerNode.classList.add('error');
@@ -326,6 +623,11 @@ body{padding:10px}
   }
   window.addEventListener('jarvis-widget-shown', registerActivity);
   window.addEventListener('jarvis-widget-activity', registerActivity);
+  window.addEventListener('storage', (event) => {
+    if (event.key === 'openjarvis-settings') refreshVoiceSettings();
+  });
+  micButton.addEventListener('click', () => { void toggleMicrophone(); });
+  updateMicButton();
   $('form').addEventListener('submit', (event) => { event.preventDefault(); void send(); });
   promptEl.addEventListener('input', () => {
     registerActivity();
@@ -338,10 +640,26 @@ body{padding:10px}
       event.preventDefault();
       $('form').requestSubmit();
     }
-    if (event.key === 'Escape') window.close();
+    if (event.key === 'Escape') hideWidget();
   });
-  $('hide').addEventListener('click', () => window.close());
-  $('close').addEventListener('click', () => window.close());
+  $('hide').addEventListener('click', hideWidget);
+  $('close').addEventListener('click', hideWidget);
+  window.addEventListener('pagehide', () => {
+    discardRecording();
+    stopPlayback();
+  });
+
+  if (settings.voiceOutputEnabled) {
+    void request('/v1/speech/tts/health', { headers: {} })
+      .then((response) => response.ok ? response.json() : { available: false })
+      .then((health) => {
+        ttsAvailable = !!health.available;
+        if (!ttsAvailable) setVoiceStatus('Saída de voz não configurada neste servidor.');
+      })
+      .catch(() => {
+        ttsAvailable = false;
+      });
+  }
 
   void loadModels();
   scheduleIdleHide();
