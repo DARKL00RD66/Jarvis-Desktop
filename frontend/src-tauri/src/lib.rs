@@ -4568,6 +4568,7 @@ pub fn run() {
             get_foreground_desktop_window,
             inspect_desktop_window,
             focus_desktop_element,
+            invoke_desktop_button,
             hide_overlay,
             get_overlay_conversation,
         ])
