@@ -6,7 +6,7 @@
 use serde::Serialize;
 use std::collections::VecDeque;
 use std::ffi::c_void;
-use windows::core::{BSTR, HRESULT};
+use windows::core::BSTR;
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
