@@ -36,7 +36,7 @@ body{padding:10px}
 #model{max-width:220px;border:0;outline:0;background:transparent;color:#86c9e4;font:inherit;letter-spacing:0}
 #model option{background:#0a1725;color:#e9f8ff}
 .input-row{display:flex;align-items:center;gap:8px;padding:7px 8px 7px 12px;border:1px solid rgba(78,183,232,.24);border-radius:15px;background:rgba(6,19,32,.88)}
-#prompt{flex:1;min-width:0;resize:none;height:36px;max-height:100px;border:0;outline:0;background:transparent;color:#f0fbff;font:12px/1.45 inherit;padding:9px 0}
+#prompt{flex:1;min-width:0;resize:none;height:36px;max-height:100px;border:0;outline:0;background:transparent;color:#f0fbff;font:12px/1.45 "Segoe UI",Arial,sans-serif;padding:9px 0}
 #prompt::placeholder{color:#66859a}
 #send{width:34px;height:34px;border:0;border-radius:11px;background:linear-gradient(135deg,#22b9e8,#176baf);color:#fff;font-size:17px;font-weight:700;cursor:pointer;box-shadow:0 0 14px rgba(17,161,225,.2)}
 #send:disabled{opacity:.36;cursor:default;box-shadow:none}
@@ -136,7 +136,7 @@ body{padding:10px}
       modelSelect.addEventListener('change', () => { model = modelSelect.value; });
       statusEl.textContent = model ? 'SISTEMA PRONTO' : 'NENHUM MODELO DISPONÍVEL';
       statusEl.classList.toggle('offline', !model);
-      sendButton.disabled = !model;
+      sendButton.disabled = !model || !promptEl.value.trim();
     } catch (error) {
       statusEl.textContent = 'BACKEND INDISPONÍVEL';
       statusEl.classList.add('offline');
@@ -154,14 +154,14 @@ body{padding:10px}
     if (!text || streaming || !model) return;
     promptEl.value = '';
     messages.push({ role: 'user', content: text });
-    const userNode = bubble('user', text);
+    bubble('user', text);
     persist();
     streaming = true;
     sendButton.disabled = true;
+    statusEl.classList.remove('offline');
     statusEl.textContent = 'PROCESSANDO';
     const answerNode = bubble('assistant', '');
     let answer = '';
-    let failed = false;
     const requestMessages = messages.slice(-24).map(({ role, content }) => ({ role, content }));
     try {
       const response = await request('/v1/chat/completions', {
@@ -209,8 +209,8 @@ body{padding:10px}
       answerNode.textContent = answer || 'Não recebi conteúdo nesta resposta.';
       persist();
       statusEl.textContent = 'SISTEMA PRONTO';
+      statusEl.classList.remove('offline');
     } catch (error) {
-      failed = true;
       const message = error instanceof Error ? error.message : String(error);
       answerNode.classList.add('error');
       answerNode.textContent = message;
@@ -219,7 +219,7 @@ body{padding:10px}
       // Keep the user's message; do not save an error as an assistant answer.
     } finally {
       streaming = false;
-      sendButton.disabled = !model;
+      sendButton.disabled = !model || !promptEl.value.trim();
       promptEl.focus();
     }
   }
