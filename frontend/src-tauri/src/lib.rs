@@ -3952,9 +3952,7 @@ pub fn run() {
                     api.prevent_close();
                     #[cfg(target_os = "windows")]
                     if window.label() == "widget" {
-                        if let Some(webview) =
-                            window.app_handle().get_webview_window("widget")
-                        {
+                        if let Some(webview) = window.app_handle().get_webview_window("widget") {
                             let _ = webview
                                 .eval("window.dispatchEvent(new Event('jarvis-widget-hidden'))");
                         }
