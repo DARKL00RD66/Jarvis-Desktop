@@ -183,6 +183,70 @@ async def test_cloud_key_file_is_utf8_with_windows_default_encoding(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("has_existing_multi", [False, True])
+async def test_reload_cloud_engine_preserves_security_wrapper(
+    tmp_path, monkeypatch, has_existing_multi
+):
+    """NIM hot reload must stay inside the security wrapper chain."""
+    from openjarvis.engine.multi import MultiEngine
+    from openjarvis.server import routes
+
+    class FakeEngine:
+        def __init__(self, engine_id, models):
+            self.engine_id = engine_id
+            self._models = models
+
+        def list_models(self):
+            return list(self._models)
+
+        def health(self):
+            return True
+
+        def close(self):
+            return None
+
+    class SecurityWrapper:
+        def __init__(self, engine):
+            self._engine = engine
+
+        @property
+        def engine_id(self):
+            return self._engine.engine_id
+
+    local = FakeEngine("ollama", ["local-model"])
+    initial = MultiEngine([("ollama", local)]) if has_existing_multi else local
+    secured = SecurityWrapper(initial)
+    nim = FakeEngine("nim", ["nvidia-test-model"])
+    unhealthy_cloud = FakeEngine("cloud", [])
+
+    monkeypatch.setenv("NIM_API_KEY", "test-key-not-a-real-secret")
+    monkeypatch.setenv("NIM_HOST", "https://nim.example.test")
+    monkeypatch.setattr(routes, "get_config_dir", lambda: tmp_path)
+    monkeypatch.setattr(
+        "openjarvis.engine.cloud.CloudEngine", lambda: unhealthy_cloud
+    )
+    monkeypatch.setattr(
+        "openjarvis.engine.nim.NIMEngine", lambda host=None: nim
+    )
+
+    state = SimpleNamespace(engine=secured, engine_name="ollama")
+    request = SimpleNamespace(
+        json=AsyncMock(return_value={"keys": {}}),
+        app=SimpleNamespace(state=state),
+    )
+    result = await routes.reload_cloud_engine(request)
+
+    assert result["status"] == "ok"
+    assert state.engine is secured
+    if has_existing_multi:
+        assert secured._engine is initial
+        active_multi = initial
+    else:
+        assert isinstance(secured._engine, MultiEngine)
+        active_multi = secured._engine
+    assert {key for key, _engine in active_multi._engines} == {"ollama", "nim"}
+    assert active_multi._model_map["nvidia-test-model"] is nim
+@pytest.mark.asyncio
 async def test_local_ollama_accepts_scheme_less_ollama_host(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

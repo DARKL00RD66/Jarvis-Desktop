@@ -1416,15 +1416,25 @@ async def reload_cloud_engine(request: Request):
             errors.append(f"NVIDIA NIM: {exc}")
 
     # Locate the MultiEngine beneath optional telemetry/security/failover layers.
+    # Wrappers use different inner-engine attributes: GuardrailsEngine uses
+    # "_engine" while failover/telemetry wrappers commonly use "_inner".
+    # Preserve the entire wrapper chain when replacing a leaf.
     outer = request.app.state.engine
-    inner = getattr(outer, "_inner", outer)
-    probe = inner
+    probe = outer
+    wrapper_chain: list[tuple[Any, str]] = []
     visited: set[int] = set()
     while probe is not None and id(probe) not in visited:
         visited.add(id(probe))
         if isinstance(probe, MultiEngine):
             break
-        probe = getattr(probe, "_inner", None)
+        for attribute in ("_inner", "_engine"):
+            child = getattr(probe, attribute, None)
+            if child is not None and child is not probe:
+                wrapper_chain.append((probe, attribute))
+                probe = child
+                break
+        else:
+            break
 
     if isinstance(probe, MultiEngine):
         probe._engines = [
@@ -1434,14 +1444,18 @@ async def reload_cloud_engine(request: Request):
         ] + replacements
         probe._refresh_map()
     else:
+        # Insert a new MultiEngine inside the innermost wrapper so newly
+        # initialized providers remain subject to the existing security policy.
         new_multi = MultiEngine(
-            [(getattr(request.app.state, "engine_name", "local"), inner)] + replacements
+            [(getattr(request.app.state, "engine_name", "local"), probe)]
+            + replacements
         )
-        if hasattr(outer, "_inner"):
-            outer._inner = new_multi
+        if wrapper_chain:
+            parent, attribute = wrapper_chain[-1]
+            setattr(parent, attribute, new_multi)
         else:
             request.app.state.engine = new_multi
-        request.app.state.engine_name = "multi"
+            request.app.state.engine_name = "multi"
 
     if errors:
         return {
