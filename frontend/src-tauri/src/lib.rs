@@ -776,6 +776,7 @@ fn start_wake_word_monitor(
     }
 }
 
+#[cfg(target_os = "windows")]
 fn stop_wake_word_monitor(runtime: &SharedWakeWordRuntime) {
     let (mut monitor, health) = match runtime.lock() {
         Ok(mut guard) => (guard.monitor.take(), guard.health.clone()),
@@ -786,6 +787,16 @@ fn stop_wake_word_monitor(runtime: &SharedWakeWordRuntime) {
     }
     if let Some(ref mut service) = monitor {
         service.stop();
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn stop_wake_word_monitor(runtime: &SharedWakeWordRuntime) {
+    if let Ok(mut guard) = runtime.lock() {
+        guard.monitor.take();
+        if let Ok(mut state) = guard.health.lock() {
+            state.listening = false;
+        }
     }
 }
 
