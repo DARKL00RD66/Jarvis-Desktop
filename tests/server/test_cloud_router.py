@@ -200,7 +200,7 @@ async def test_reload_cloud_engine_preserves_security_wrapper(
             return list(self._models)
 
         def health(self):
-            return True
+            return self.engine_id != "cloud"
 
         def close(self):
             return None
