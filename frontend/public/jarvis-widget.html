@@ -335,6 +335,8 @@ body{padding:10px}
     }
     mediaRecorder = null;
     audioChunks = [];
+    audioBytes = 0;
+    recordingOverflow = false;
     micState = 'idle';
     updateMicButton();
   }
