@@ -9,7 +9,7 @@ This is an implementation estimate, not a release-readiness claim.
 | Area | Estimate | State |
 |---|---:|---|
 | Existing desktop foundation and chat | 100% | Existing foundation |
-| Voice pipeline and wake-word integration | 65% | Implemented, awaiting complete Windows CI validation and device testing |
+| Voice pipeline and wake-word integration | 70% | Windows CI passed; microphone/device behavior still needs testing on the target PC |
 | Shared desktop observation | 30% | Native window inventory and bounded on-demand UIA inspection added |
 | UI Automation and semantic control | 35% | Read-only discovery, confirmed focus and button activation, plus a native session gate and stop command added |
 | Keyboard and pointer actions | 0% | Not implemented |
@@ -20,7 +20,7 @@ This is an implementation estimate, not a release-readiness claim.
 
 ## Next milestones
 
-1. Complete Windows CI for the wake-word branch and lock the resolved dependency graph.
+1. Test wake-word detection, microphone lifecycle and voice capture on the target Windows PC.
 2. Add tests for desktop window inventory and expose the active-window information in the widget.
 3. Expand UI Automation with narrowly scoped control patterns and confirmation gates.
 4. Add a cancellable keyboard/pointer action queue and move the persistent stop indicator into the widget.
