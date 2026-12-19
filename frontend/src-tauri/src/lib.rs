@@ -3418,11 +3418,7 @@ fn create_windows_widget(
             WebviewUrl::App("jarvis-widget.html".into())
         };
 
-        let result = WebviewWindowBuilder::new(
-            &app_handle,
-            "widget",
-            widget_url,
-        )
+        let result = WebviewWindowBuilder::new(&app_handle, "widget", widget_url)
         .title("Jarvis AI")
         .inner_size(390.0, 590.0)
         .min_inner_size(340.0, 460.0)
@@ -3566,8 +3562,9 @@ fn report_observed_event(
     if event.confidence > 100 {
         return Err("Event confidence must be between 0 and 100.".into());
     }
-    let priority = parse_event_priority(&event.priority)
-        .ok_or_else(|| "Unknown event priority. Use informational, important, or critical.".to_string())?;
+    let priority = parse_event_priority(&event.priority).ok_or_else(|| {
+        "Unknown event priority. Use informational, important, or critical.".to_string()
+    })?;
 
     let observed = ObservedEvent {
         key: key.to_string(),
@@ -3605,8 +3602,8 @@ fn report_observed_event(
             match app
                 .notification()
                 .builder()
-                .title(&notice.title)
-                .body(&notice.summary)
+                .title(notice.title.clone())
+                .body(notice.summary.clone())
                 .show()
             {
                 Ok(()) => notification_sent = true,
@@ -3900,7 +3897,7 @@ pub fn run() {
 mod tests {
     use super::{
         boot_plan, default_local_model, discard_pending_inference_setup_at,
-        should_start_hidden,
+        encode_query_component, parse_event_priority, should_start_hidden,
         format_extension_import_failure, format_missing_rust_toolchain, format_port_unavailable,
         format_uv_sync_failure, format_uv_sync_spawn_error, managed_cloud_key_names,
         matching_installed_model, model_names_match, normalize_host,
@@ -3915,6 +3912,23 @@ mod tests {
     use std::collections::HashMap;
     use std::path::Path;
     use std::sync::Mutex as StdMutex;
+
+    #[test]
+    fn notification_priority_aliases_are_normalized() {
+        assert_eq!(parse_event_priority("info"), Some(jarvis_desktop_core::EventPriority::Informational));
+        assert_eq!(parse_event_priority(" WARNING "), Some(jarvis_desktop_core::EventPriority::Important));
+        assert_eq!(parse_event_priority("error"), Some(jarvis_desktop_core::EventPriority::Critical));
+        assert_eq!(parse_event_priority("unknown"), None);
+    }
+
+    #[test]
+    fn widget_notice_query_encoding_is_safe_for_unicode_and_punctuation() {
+        let encoded = encode_query_component(r#"{"summary":"Falha: disco 90%"}"#);
+        assert!(encoded.contains("%7B"));
+        assert!(encoded.contains("%3A"));
+        assert!(encoded.contains("%25"));
+        assert!(!encoded.contains(' '));
+    }
 
     #[test]
     fn autostart_hidden_flag_is_detected_without_hiding_manual_launches() {

@@ -2046,6 +2046,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "jarvis-desktop-core"
+version = "0.1.0"
+
+[[package]]
 name = "jni"
 version = "0.21.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2854,6 +2858,7 @@ version = "1.0.1"
 dependencies = [
  "dispatch",
  "keyring",
+ "jarvis-desktop-core",
  "objc",
  "reqwest",
  "serde",
