@@ -124,7 +124,11 @@ pub fn focus_element(
                 return Err("The target is no longer within the inspection limit".into());
             }
             let child = match unsafe { children.GetElement(child_index as i32) } {
-                Ok(child) => child, Err(_) => { current_index += 1; continue; }
+                Ok(child) => child,
+                Err(_) => {
+                    current_index += 1;
+                    continue;
+                }
             };
             if current_index == element_index {
                 let current = describe_element(&child, depth + 1);
