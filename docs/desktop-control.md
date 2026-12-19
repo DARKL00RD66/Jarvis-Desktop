@@ -32,7 +32,7 @@ The native desktop-control layer belongs in the Tauri/Rust process and is Window
 - [x] Confirmed UI Automation Invoke for identified standard buttons only, with stale-target validation and a per-action warning/confirmation.
 - [ ] UI Automation set value, select and expand/collapse patterns, each with risk classification and confirmation.
 - [x] Explicit desktop-control session gate with visible armed/stopped state and a stop command in Settings; stop blocks new UIA focus/activation calls. An in-flight Windows UIA call is not forcibly interrupted.
-- [ ] Cancellable action queue and persistent activity/stop state in the widget.
+- [x] FIFO native desktop-action queue with status, serialized execution, stop-generation cancellation for queued work, and a persistent widget start/stop indicator. An OS/UIA call already in progress cannot be forcibly terminated.
 - [ ] File and application operations with path validation and confirmation gates.
 - [ ] Vision fallback for controls that do not expose UIA metadata.
 

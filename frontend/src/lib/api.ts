@@ -1369,22 +1369,21 @@ export async function submitNotificationFeedback(
 // Shared desktop-control session
 // ---------------------------------------------------------------------------
 
+export interface DesktopControlStatus { active: boolean; action_running: boolean; current_action: string | null; queued_actions: number; }
 export async function getDesktopControlStatus(): Promise<boolean> {
   if (!isTauri()) return false;
   const { invoke } = await import('@tauri-apps/api/core');
-  return invoke<boolean>('get_desktop_control_status');
+  return invoke<DesktopControlStatus>('get_desktop_control_status').then((status) => status.active);
 }
-
 export async function startDesktopControl(): Promise<boolean> {
   if (!isTauri()) throw new Error('Desktop control is available in the desktop app only.');
   const { invoke } = await import('@tauri-apps/api/core');
-  return invoke<boolean>('start_desktop_control');
+  return invoke<DesktopControlStatus>('start_desktop_control').then((status) => status.active);
 }
-
 export async function stopDesktopControl(): Promise<boolean> {
   if (!isTauri()) return false;
   const { invoke } = await import('@tauri-apps/api/core');
-  return invoke<boolean>('stop_desktop_control');
+  return invoke<DesktopControlStatus>('stop_desktop_control').then((status) => status.active);
 }
 
 // ---------------------------------------------------------------------------

@@ -1,6 +1,6 @@
-mod desktop_control;
 #[cfg(target_os = "windows")]
 mod desktop_automation;
+mod desktop_control;
 #[cfg(target_os = "windows")]
 mod desktop_windows;
 #[cfg(target_os = "windows")]
@@ -4202,19 +4202,27 @@ async fn hide_overlay(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 // ---------------------------------------------------------------------------
-#[tauri::command]
-fn get_desktop_control_status() -> bool {
-    desktop_control::is_active()
+fn emit_desktop_control_status(app: &tauri::AppHandle) -> desktop_control::DesktopControlStatus {
+    let status = desktop_control::status();
+    if let Ok(payload) = serde_json::to_string(&status) {
+        for label in ["widget", "main"] {
+            if let Some(window) = app.get_webview_window(label) {
+                let script = format!("window.dispatchEvent(new CustomEvent('jarvis-desktop-control-status', {{ detail: {payload} }}));");
+                let _ = window.eval(&script);
+            }
+        }
+    }
+    status
 }
-
 #[tauri::command]
-fn start_desktop_control() -> bool {
-    desktop_control::start()
+fn get_desktop_control_status(app: tauri::AppHandle) -> desktop_control::DesktopControlStatus { emit_desktop_control_status(&app) }
+#[tauri::command]
+fn start_desktop_control(app: tauri::AppHandle) -> desktop_control::DesktopControlStatus {
+    let _ = desktop_control::start(); emit_desktop_control_status(&app)
 }
-
 #[tauri::command]
-fn stop_desktop_control() -> bool {
-    desktop_control::stop()
+fn stop_desktop_control(app: tauri::AppHandle) -> desktop_control::DesktopControlStatus {
+    let _ = desktop_control::stop(); emit_desktop_control_status(&app)
 }
 
 #[cfg(target_os = "windows")]
@@ -4257,24 +4265,24 @@ fn inspect_desktop_window(_window_handle: isize) -> Result<Vec<serde_json::Value
 #[cfg(target_os = "windows")]
 #[tauri::command]
 fn focus_desktop_element(
+    app: tauri::AppHandle,
     window_handle: isize,
     element_index: usize,
     expected_name: String,
     expected_automation_id: String,
     expected_control_type: i32,
 ) -> Result<(), String> {
-    desktop_automation::focus_element(
-        window_handle,
-        element_index,
-        &expected_name,
-        &expected_automation_id,
-        expected_control_type,
-    )
+    let action = desktop_control::begin_action("Focusing desktop control")?;
+    let _ = emit_desktop_control_status(&app);
+    let result = desktop_automation::focus_element(window_handle, element_index, &expected_name, &expected_automation_id, expected_control_type, &action);
+    let _ = emit_desktop_control_status(&app);
+    result
 }
 
 #[cfg(not(target_os = "windows"))]
 #[tauri::command]
 fn focus_desktop_element(
+    _app: tauri::AppHandle,
     _window_handle: isize,
     _element_index: usize,
     _expected_name: String,
@@ -4286,24 +4294,24 @@ fn focus_desktop_element(
 #[cfg(target_os = "windows")]
 #[tauri::command]
 fn invoke_desktop_button(
+    app: tauri::AppHandle,
     window_handle: isize,
     element_index: usize,
     expected_name: String,
     expected_automation_id: String,
     expected_control_type: i32,
 ) -> Result<(), String> {
-    desktop_automation::invoke_button(
-        window_handle,
-        element_index,
-        &expected_name,
-        &expected_automation_id,
-        expected_control_type,
-    )
+    let action = desktop_control::begin_action("Activating desktop button")?;
+    let _ = emit_desktop_control_status(&app);
+    let result = desktop_automation::invoke_button(window_handle, element_index, &expected_name, &expected_automation_id, expected_control_type, &action);
+    let _ = emit_desktop_control_status(&app);
+    result
 }
 
 #[cfg(not(target_os = "windows"))]
 #[tauri::command]
 fn invoke_desktop_button(
+    _app: tauri::AppHandle,
     _window_handle: isize,
     _element_index: usize,
     _expected_name: String,

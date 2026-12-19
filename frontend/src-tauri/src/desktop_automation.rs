@@ -89,8 +89,8 @@ pub fn focus_element(
     expected_name: &str,
     expected_automation_id: &str,
     expected_control_type: i32,
+    action: &desktop_control::ActionLease,
 ) -> Result<(), String> {
-    desktop_control::ensure_active()?;
     if window_handle <= 0 {
         return Err("A valid desktop window handle is required".into());
     }
@@ -152,7 +152,7 @@ pub fn focus_element(
                             .into(),
                     );
                 }
-                desktop_control::ensure_active()?;
+                action.ensure_active()?;
                 unsafe { child.SetFocus() }
                     .map_err(|error| format!("Windows could not focus this control: {error}"))?;
                 return Ok(());
@@ -172,7 +172,9 @@ pub fn invoke_button(
     expected_name: &str,
     expected_automation_id: &str,
     expected_control_type: i32,
+    action: &desktop_control::ActionLease,
 ) -> Result<(), String> {
+    action.ensure_active()?;
     if window_handle <= 0 {
         return Err("A valid desktop window handle is required".into());
     }
@@ -244,7 +246,7 @@ pub fn invoke_button(
                 let invoke: IUIAutomationInvokePattern = pattern
                     .cast()
                     .map_err(|error| format!("Could not access the button action: {error}"))?;
-                desktop_control::ensure_active()?;
+                action.ensure_active()?;
                 unsafe { invoke.Invoke() }
                     .map_err(|error| format!("Windows could not activate this button: {error}"))?;
                 return Ok(());
