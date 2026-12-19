@@ -6,7 +6,7 @@
 use serde::Serialize;
 use std::collections::VecDeque;
 use std::ffi::c_void;
-use windows::core::BSTR;
+use windows::core::{BSTR, HRESULT};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
@@ -83,7 +83,9 @@ pub fn inspect_window(window_handle: isize) -> Result<Vec<DesktopElement>, Strin
         return Err("A valid desktop window handle is required".into());
     }
 
-    unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }
+    let initialization = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    initialization
+        .ok()
         .map_err(|error| format!("Could not initialize UI Automation: {error}"))?;
     let _apartment = ComApartment;
 
