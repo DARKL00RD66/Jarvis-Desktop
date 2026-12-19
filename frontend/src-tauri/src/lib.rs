@@ -4276,6 +4276,7 @@ fn focus_desktop_element(
     let _ = emit_desktop_control_status(&app);
     let result = desktop_automation::focus_element(window_handle, element_index, &expected_name, &expected_automation_id, expected_control_type, &action);
     drop(action);
+    drop(action);
     let _ = emit_desktop_control_status(&app);
     result
 }
