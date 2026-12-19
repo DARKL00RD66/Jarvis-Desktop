@@ -1346,3 +1346,20 @@ export async function setProactiveNotificationPreferences(
     },
   );
 }
+
+
+export type ProactiveNotificationFeedback =
+  | 'useful'
+  | 'unnecessary'
+  | 'too_frequent'
+  | 'should_have_been_reported';
+
+export async function submitNotificationFeedback(
+  feedback: ProactiveNotificationFeedback,
+): Promise<number> {
+  if (!isTauri()) {
+    throw new Error('Notification feedback is available in the desktop app only.');
+  }
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<number>('submit_notification_feedback', { feedback });
+}

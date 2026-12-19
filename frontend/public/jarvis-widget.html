@@ -32,6 +32,14 @@ body{padding:10px}
 .message.assistant{align-self:flex-start;color:#d5e9f4;background:rgba(255,255,255,.055);border:1px solid rgba(115,194,228,.13);border-bottom-left-radius:4px}
 .message.error{color:#ffb6b6;border-color:rgba(255,100,100,.25)}
 .message.notice{border-color:rgba(65,197,242,.4);background:linear-gradient(135deg,rgba(16,104,151,.28),rgba(255,255,255,.045));box-shadow:inset 3px 0 0 rgba(68,205,250,.75)}
+.notice-title{font-size:11px;font-weight:700;letter-spacing:.2px;color:#eefaff;margin-bottom:6px}
+.notice-summary{font-size:12px;line-height:1.5;color:#d5e9f4;white-space:pre-wrap}
+.notice-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.notice-actions button{border:1px solid rgba(110,195,225,.24);border-radius:8px;padding:5px 8px;background:rgba(255,255,255,.045);color:#9fc8db;font-size:9px;cursor:pointer}
+.notice-actions button:hover{background:rgba(65,170,215,.15);color:#fff}
+.notice-actions button:disabled{opacity:.5;cursor:default}
+.notice-feedback-status{font-size:9px;color:#67dbc6;margin-top:7px;min-height:12px}
+
 .composer{padding:10px 12px 12px;border-top:1px solid rgba(102,197,238,.14);background:rgba(2,9,17,.35)}
 .model-line{display:flex;align-items:center;justify-content:space-between;margin:0 2px 8px;font-size:9px;letter-spacing:1px;color:#6fa8c2}
 #model{max-width:220px;border:0;outline:0;background:transparent;color:#86c9e4;font:inherit;letter-spacing:0}
@@ -140,10 +148,51 @@ body{padding:10px}
   }
 
   function showNotice(notice) {
-    const title = String(notice?.title || 'Aviso do sistema').slice(0, 80);
-    const summary = String(notice?.summary || '').slice(0, 280);
-    if (!summary) return;
-    bubble('assistant', title + '\n\n' + summary, 'notice');
+    const titleText = String(notice?.title || 'Aviso do sistema').slice(0, 80);
+    const summaryText = String(notice?.summary || '').slice(0, 280);
+    if (!summaryText) return;
+
+    const node = document.createElement('div');
+    node.className = 'message assistant notice';
+    const title = document.createElement('div');
+    title.className = 'notice-title';
+    title.textContent = titleText;
+    const summary = document.createElement('div');
+    summary.className = 'notice-summary';
+    summary.textContent = summaryText;
+    const actions = document.createElement('div');
+    actions.className = 'notice-actions';
+    const feedbackStatus = document.createElement('div');
+    feedbackStatus.className = 'notice-feedback-status';
+
+    const feedbackOptions = [
+      ['Útil', 'useful'],
+      ['Não útil', 'unnecessary'],
+      ['Avisos demais', 'too_frequent'],
+    ];
+    for (const [label, value] of feedbackOptions) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.addEventListener('click', () => {
+        try {
+          localStorage.setItem('jarvis-ai-notification-feedback', JSON.stringify({
+            feedback: value,
+            eventKey: String(notice?.key || '').slice(0, 120),
+            submittedAt: Date.now(),
+          }));
+          for (const action of actions.querySelectorAll('button')) action.disabled = true;
+          feedbackStatus.textContent = 'Avaliação registrada';
+        } catch {
+          feedbackStatus.textContent = 'Não foi possível salvar a avaliação';
+        }
+      });
+      actions.appendChild(button);
+    }
+
+    node.append(title, summary, actions, feedbackStatus);
+    messagesEl.appendChild(node);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
     statusEl.textContent = 'AVISO DO SISTEMA';
     statusEl.classList.remove('offline');
     registerActivity();

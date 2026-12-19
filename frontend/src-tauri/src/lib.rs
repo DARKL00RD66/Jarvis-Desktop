@@ -6,7 +6,7 @@ use tauri::webview::WebviewWindowBuilder;
 use tauri::{Emitter, Manager, State, WebviewUrl};
 use tauri_plugin_autostart::MacosLauncher;
 use jarvis_desktop_core::{
-    EventPriority, NotificationDecision, NotificationPolicy, ObservedEvent,
+    EventPriority, Feedback, NotificationDecision, NotificationPolicy, ObservedEvent,
 };
 use tokio::sync::Mutex;
 
@@ -3645,6 +3645,34 @@ fn set_proactive_notification_preferences(
 }
 
 #[tauri::command]
+fn submit_notification_feedback(
+    app: tauri::AppHandle,
+    runtime: State<'_, SharedNotificationRuntime>,
+    feedback: String,
+) -> Result<u8, String> {
+    let feedback = match feedback.trim().to_ascii_lowercase().as_str() {
+        "useful" => Feedback::Useful,
+        "unnecessary" => Feedback::Unnecessary,
+        "too_frequent" => Feedback::TooFrequent,
+        "should_have_been_reported" => Feedback::ShouldHaveBeenReported,
+        _ => return Err("Unsupported notification feedback value.".into()),
+    };
+
+    let preferences = {
+        let mut guard = runtime
+            .lock()
+            .map_err(|_| "Notification preferences are unavailable.".to_string())?;
+        guard.policy.apply_feedback(feedback);
+        let threshold = guard.policy.confidence_threshold();
+        guard.preferences.confidence_threshold = threshold;
+        guard.preferences.clone()
+    };
+
+    save_notification_preferences(&app, &preferences)?;
+    Ok(preferences.confidence_threshold)
+}
+
+#[tauri::command]
 fn report_observed_event(
     app: tauri::AppHandle,
     policy: State<'_, SharedNotificationRuntime>,
@@ -3989,6 +4017,7 @@ pub fn run() {
             report_observed_event,
             get_proactive_notification_preferences,
             set_proactive_notification_preferences,
+            submit_notification_feedback,
             hide_overlay,
             get_overlay_conversation,
         ])

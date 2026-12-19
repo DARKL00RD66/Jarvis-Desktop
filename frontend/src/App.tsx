@@ -12,11 +12,20 @@ import { CommandPalette } from './components/CommandPalette';
 import { SetupScreen } from './components/SetupScreen';
 import { Toaster } from './components/ui/sonner';
 import { useAppStore } from './lib/store';
-import { fetchModels, fetchServerInfo, fetchSavings, submitSavings, isTauri } from './lib/api';
+import {
+  fetchModels,
+  fetchServerInfo,
+  fetchSavings,
+  submitSavings,
+  submitNotificationFeedback,
+  isTauri,
+} from './lib/api';
 import { OptInModal } from './components/OptInModal';
 import { UpdateChecker } from './components/Desktop/UpdateChecker';
 import { track, hashId } from './lib/analytics';
 import { offerAnalyticsChoice } from './lib/analytics-invitation';
+
+const NOTIFICATION_FEEDBACK_STORAGE_KEY = 'jarvis-ai-notification-feedback';
 
 export default function App() {
   const [setupDone, setSetupDone] = useState(!isTauri());
@@ -47,6 +56,68 @@ export default function App() {
   const setOptInModalOpen = useAppStore((s) => s.setOptInModalOpen);
   const markOptInModalSeen = useAppStore((s) => s.markOptInModalSeen);
   const savings = useAppStore((s) => s.savings);
+
+  // The compact widget stores feedback in shared WebView localStorage.
+  // The main app forwards it to Rust, which tunes and persists the confidence
+  // threshold. Removing the key before awaiting prevents duplicate ratings.
+  useEffect(() => {
+    if (!isTauri()) return;
+    let mounted = true;
+
+    const processFeedback = (raw: string | null) => {
+      if (!raw) return;
+      let payload: { feedback?: string; eventKey?: string; submittedAt?: number };
+      try {
+        payload = JSON.parse(raw);
+      } catch {
+        try { localStorage.removeItem(NOTIFICATION_FEEDBACK_STORAGE_KEY); } catch {}
+        return;
+      }
+      if (!payload.feedback || !payload.submittedAt ||
+          Date.now() - payload.submittedAt > 5 * 60_000) {
+        try { localStorage.removeItem(NOTIFICATION_FEEDBACK_STORAGE_KEY); } catch {}
+        return;
+      }
+      try { localStorage.removeItem(NOTIFICATION_FEEDBACK_STORAGE_KEY); } catch {}
+      void submitNotificationFeedback(
+        payload.feedback as 'useful' | 'unnecessary' | 'too_frequent' | 'should_have_been_reported',
+      ).then((threshold) => {
+        if (!mounted) return;
+        useAppStore.getState().addLogEntry({
+          timestamp: Date.now(),
+          level: 'info',
+          category: 'notification',
+          message: `Notification feedback saved; confidence threshold is now ${threshold}%.`,
+        });
+      }).catch((error) => {
+        if (!mounted) return;
+        useAppStore.getState().addLogEntry({
+          timestamp: Date.now(),
+          level: 'warning',
+          category: 'notification',
+          message: `Could not save notification feedback: ${error instanceof Error ? error.message : String(error)}`,
+        });
+      });
+    };
+
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === NOTIFICATION_FEEDBACK_STORAGE_KEY) {
+        processFeedback(event.newValue);
+      }
+    };
+
+    window.addEventListener('storage', handleStorage);
+    try {
+      processFeedback(localStorage.getItem(NOTIFICATION_FEEDBACK_STORAGE_KEY));
+    } catch {
+      // Storage may be unavailable in restricted WebView environments.
+    }
+
+    return () => {
+      mounted = false;
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
 
   // Apply theme class to <html>
   useEffect(() => {
