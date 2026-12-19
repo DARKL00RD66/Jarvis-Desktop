@@ -170,7 +170,9 @@ pub fn invoke_button(
     expected_automation_id: &str,
     expected_control_type: i32,
 ) -> Result<(), String> {
-    if window_handle <= 0 { return Err("A valid desktop window handle is required".into()); }
+    if window_handle <= 0 {
+        return Err("A valid desktop window handle is required".into());
+    }
     if expected_name.is_empty() && expected_automation_id.is_empty() {
         return Err("The target must have a name or AutomationId".into());
     }
@@ -181,10 +183,13 @@ pub fn invoke_button(
         return Err("The selected element is outside the inspection limit".into());
     }
     let initialization = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-    initialization.ok().map_err(|error| format!("Could not initialize UI Automation: {error}"))?;
+    initialization
+        .ok()
+        .map_err(|error| format!("Could not initialize UI Automation: {error}"))?;
     let _apartment = ComApartment;
-    let automation: IUIAutomation = unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER) }
-        .map_err(|error| format!("Could not create UI Automation client: {error}"))?;
+    let automation: IUIAutomation =
+        unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER) }
+            .map_err(|error| format!("Could not create UI Automation client: {error}"))?;
     let hwnd = HWND(window_handle as *mut c_void);
     let root = unsafe { automation.ElementFromHandle(hwnd) }
         .map_err(|error| format!("The selected window is no longer available: {error}"))?;
@@ -193,9 +198,12 @@ pub fn invoke_button(
     let mut pending = VecDeque::from([(root, 0u8)]);
     let mut current_index = 0usize;
     while let Some((parent, depth)) = pending.pop_front() {
-        if depth >= MAX_DEPTH { continue; }
+        if depth >= MAX_DEPTH {
+            continue;
+        }
         let children = match unsafe { parent.FindAll(TreeScope_Children, &condition) } {
-            Ok(children) => children, Err(_) => continue,
+            Ok(children) => children,
+            Err(_) => continue,
         };
         let length = unsafe { children.Length() }.unwrap_or_default().max(0) as usize;
         for child_index in 0..length {
@@ -204,19 +212,28 @@ pub fn invoke_button(
             }
             let child = match unsafe { children.GetElement(child_index as i32) } {
                 Ok(child) => child,
-                Err(_) => { current_index += 1; continue; }
+                Err(_) => {
+                    current_index += 1;
+                    continue;
+                }
             };
             if current_index == element_index {
                 let current = describe_element(&child, depth + 1);
-                if current.name != expected_name || current.automation_id != expected_automation_id || current.control_type != expected_control_type {
+                if current.name != expected_name
+                    || current.automation_id != expected_automation_id
+                    || current.control_type != expected_control_type
+                {
                     return Err("The window changed since inspection. Refresh the controls and try again.".into());
                 }
                 if !current.is_enabled || current.is_offscreen || current.is_password {
                     return Err("This control is disabled, offscreen, or protected and cannot be activated.".into());
                 }
-                let pattern = unsafe { child.GetCurrentPattern(UIA_INVOKE_PATTERN_ID) }
-                    .map_err(|error| format!("This button does not expose the Invoke pattern: {error}"))?;
-                let invoke: IUIAutomationInvokePattern = pattern.cast()
+                let pattern =
+                    unsafe { child.GetCurrentPattern(UIA_INVOKE_PATTERN_ID) }.map_err(|error| {
+                        format!("This button does not expose the Invoke pattern: {error}")
+                    })?;
+                let invoke: IUIAutomationInvokePattern = pattern
+                    .cast()
                     .map_err(|error| format!("Could not access the button action: {error}"))?;
                 unsafe { invoke.Invoke() }
                     .map_err(|error| format!("Windows could not activate this button: {error}"))?;

@@ -4269,13 +4269,31 @@ fn focus_desktop_element(
 }
 #[cfg(target_os = "windows")]
 #[tauri::command]
-fn invoke_desktop_button(window_handle: isize, element_index: usize, expected_name: String, expected_automation_id: String, expected_control_type: i32) -> Result<(), String> {
-    desktop_automation::invoke_button(window_handle, element_index, &expected_name, &expected_automation_id, expected_control_type)
+fn invoke_desktop_button(
+    window_handle: isize,
+    element_index: usize,
+    expected_name: String,
+    expected_automation_id: String,
+    expected_control_type: i32,
+) -> Result<(), String> {
+    desktop_automation::invoke_button(
+        window_handle,
+        element_index,
+        &expected_name,
+        &expected_automation_id,
+        expected_control_type,
+    )
 }
 
 #[cfg(not(target_os = "windows"))]
 #[tauri::command]
-fn invoke_desktop_button(_window_handle: isize, _element_index: usize, _expected_name: String, _expected_automation_id: String, _expected_control_type: i32) -> Result<(), String> {
+fn invoke_desktop_button(
+    _window_handle: isize,
+    _element_index: usize,
+    _expected_name: String,
+    _expected_automation_id: String,
+    _expected_control_type: i32,
+) -> Result<(), String> {
     Err("Desktop control is available on Windows only.".into())
 }
 
