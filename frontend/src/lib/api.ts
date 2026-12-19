@@ -1490,7 +1490,7 @@ export async function invokeDesktopButton(windowHandle: number, elementIndex: nu
 export async function desktopTypeText(text: string, confirmed: boolean): Promise<void> {
   if (!isTauri()) throw new Error('Desktop input is available in the desktop app only.');
   if (!confirmed) throw new Error('Text input requires explicit user confirmation.');
-  if (!text || text.length > 1000 || /[\\u0000-\\u001f\\u007f]/.test(text)) {
+  if (!text || text.length > 1000 || /[\u0000-\u001f\u007f]/.test(text)) {
     throw new Error('Text must be 1–1000 characters and cannot contain control characters.');
   }
   const { invoke } = await import('@tauri-apps/api/core');
