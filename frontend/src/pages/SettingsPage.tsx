@@ -31,6 +31,9 @@ import {
   updateModelRoutingSettings,
   getProactiveNotificationPreferences,
   setProactiveNotificationPreferences,
+  getWakeWordStatus,
+  setWakeWordEnabled,
+  type WakeWordStatus,
   type ProactiveNotificationPreferences,
   type ModelRoutingSettings,
   getCloudKeyStatus,
@@ -363,6 +366,9 @@ export function SettingsPage() {
   const [proactiveBusy, setProactiveBusy] = useState(false);
   const [proactiveError, setProactiveError] = useState('');
   const [proactiveMessage, setProactiveMessage] = useState('');
+  const [wakeWordStatus, setWakeWordStatus] = useState<WakeWordStatus | null>(null);
+  const [wakeWordBusy, setWakeWordBusy] = useState(false);
+  const [wakeWordError, setWakeWordError] = useState('');
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -376,6 +382,19 @@ export function SettingsPage() {
           setAutostartError(error instanceof Error ? error.message : String(error));
           setStartWithWindows(false);
         }
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let cancelled = false;
+    getWakeWordStatus()
+      .then((status) => {
+        if (!cancelled) setWakeWordStatus(status);
+      })
+      .catch((error) => {
+        if (!cancelled) setWakeWordError(error instanceof Error ? error.message : String(error));
       });
     return () => { cancelled = true; };
   }, []);
@@ -416,6 +435,24 @@ export function SettingsPage() {
       if (s.engine) setCustomEngine(s.engine);
     }).catch(() => {});
   }, []);
+
+  const saveWakeWordEnabled = async (enabled: boolean) => {
+    setWakeWordBusy(true);
+    setWakeWordError('');
+    try {
+      const status = await setWakeWordEnabled(enabled);
+      setWakeWordStatus(status);
+      if (status.lastError) setWakeWordError(status.lastError);
+      showSaved();
+    } catch (error) {
+      setWakeWordError(error instanceof Error ? error.message : String(error));
+      // Refresh the native state so the toggle reflects the actual listener
+      // status after a microphone permission or model initialization failure.
+      try { setWakeWordStatus(await getWakeWordStatus()); } catch {}
+    } finally {
+      setWakeWordBusy(false);
+    }
+  };
 
   const saveProactivePreferences = async () => {
     if (!proactivePreferences) return;
@@ -1132,7 +1169,14 @@ export function SettingsPage() {
           <Section title="Speech">
             <SettingRow label="Speech-to-Text" description="Enable microphone input for voice dictation">
               <button
-                onClick={() => { updateSettings({ speechEnabled: !settings.speechEnabled }); showSaved(); }}
+                onClick={() => {
+                  const enabled = !settings.speechEnabled;
+                  updateSettings({ speechEnabled: enabled });
+                  showSaved();
+                  if (!enabled && wakeWordStatus?.enabled) {
+                    void saveWakeWordEnabled(false);
+                  }
+                }}
                 className="relative w-11 h-6 rounded-full transition-colors cursor-pointer"
                 style={{
                   background: settings.speechEnabled ? 'var(--color-accent)' : 'var(--color-bg-tertiary)',
@@ -1147,6 +1191,51 @@ export function SettingsPage() {
                 />
               </button>
             </SettingRow>
+            <SettingRow
+              label="Wake word — Hey Jarvis"
+              description="Keep the microphone active for local wake-word detection. Disabled by default."
+            >
+              <button
+                type="button"
+                aria-label="Enable Hey Jarvis wake word"
+                aria-pressed={wakeWordStatus?.enabled ?? false}
+                disabled={
+                  !wakeWordStatus?.supported ||
+                  !settings.speechEnabled ||
+                  !wakeWordStatus ||
+                  wakeWordBusy
+                }
+                onClick={() => void saveWakeWordEnabled(!wakeWordStatus?.enabled)}
+                className="relative w-11 h-6 rounded-full transition-colors cursor-pointer disabled:opacity-40"
+                style={{
+                  background: wakeWordStatus?.enabled ? 'var(--color-accent)' : 'var(--color-bg-tertiary)',
+                  opacity: !settings.speechEnabled || !wakeWordStatus?.supported ? 0.4 : 1,
+                  cursor: !settings.speechEnabled || !wakeWordStatus?.supported ? 'default' : 'pointer',
+                }}
+              >
+                <span
+                  className="absolute top-0.5 left-0.5 w-5 h-5 rounded-full transition-transform bg-white"
+                  style={{
+                    transform: wakeWordStatus?.enabled ? 'translateX(20px)' : 'translateX(0)',
+                    boxShadow: '0 1px 3px rgba(0,0,0,0.2)',
+                  }}
+                />
+              </button>
+            </SettingRow>
+            <p className="text-[11px] mt-1 mb-3 px-1" style={{ color: 'var(--color-text-tertiary)' }}>
+              {wakeWordStatus?.supported === false
+                ? 'Wake-word activation is currently available on Windows only.'
+                : !settings.speechEnabled
+                  ? 'Enable Speech-to-Text first.'
+                  : wakeWordStatus?.listening
+                    ? 'Microphone active: detecting Hey Jarvis locally. Audio is not sent to a server until the wake word is detected.'
+                    : wakeWordStatus?.lastError || 'When detected, the widget opens and starts voice capture. Command transcription uses your configured speech backend.'}
+            </p>
+            {wakeWordError && (
+              <p role="alert" className="text-xs mb-3 px-1" style={{ color: 'var(--color-error)' }}>
+                {wakeWordError}
+              </p>
+            )}
             <SettingRow label="Text-to-Speech" description="Show a read-aloud button on assistant replies">
               <button
                 onClick={() => { updateSettings({ voiceOutputEnabled: !settings.voiceOutputEnabled }); showSaved(); }}

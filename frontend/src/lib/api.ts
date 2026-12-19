@@ -1363,3 +1363,38 @@ export async function submitNotificationFeedback(
   const { invoke } = await import('@tauri-apps/api/core');
   return invoke<number>('submit_notification_feedback', { feedback });
 }
+
+
+// ---------------------------------------------------------------------------
+// Local wake-word listener (Windows desktop)
+// ---------------------------------------------------------------------------
+
+export interface WakeWordStatus {
+  supported: boolean;
+  enabled: boolean;
+  listening: boolean;
+  phrase: string;
+  lastError: string | null;
+}
+
+export async function getWakeWordStatus(): Promise<WakeWordStatus> {
+  if (!isTauri()) {
+    return {
+      supported: false,
+      enabled: false,
+      listening: false,
+      phrase: 'Hey Jarvis',
+      lastError: null,
+    };
+  }
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<WakeWordStatus>('get_wake_word_status');
+}
+
+export async function setWakeWordEnabled(enabled: boolean): Promise<WakeWordStatus> {
+  if (!isTauri()) {
+    throw new Error('Wake-word listening is available in the Windows desktop app only.');
+  }
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<WakeWordStatus>('set_wake_word_enabled', { enabled });
+}
