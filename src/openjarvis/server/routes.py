@@ -1404,7 +1404,9 @@ async def reload_cloud_engine(request: Request):
             from openjarvis.core.config import load_config
             from openjarvis.engine.nim import NIMEngine
 
-            nim = NIMEngine(host=load_config().engine.nim.host or None)
+            nim = NIMEngine(
+                host=os.environ.get("NIM_HOST") or load_config().engine.nim.host or None
+            )
             if nim.health():
                 replacements.append(("nim", nim))
             else:

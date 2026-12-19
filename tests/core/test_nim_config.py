@@ -41,8 +41,6 @@ adaptive_routing_enabled = true
 
 
 def test_nim_engine_discovery_uses_configured_host():
-    from openjarvis.engine.nim import NIMEngine
-
     config = JarvisConfig()
     config.engine.nim.host = "https://nim.example.test"
     engine = _make_engine("nim", config)

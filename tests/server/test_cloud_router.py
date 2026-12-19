@@ -168,9 +168,14 @@ async def test_cloud_key_file_is_utf8_with_windows_default_encoding(
         cloud = MagicMock()
         cloud.health.return_value = False
         monkeypatch.setattr("openjarvis.engine.cloud.CloudEngine", lambda: cloud)
-        request = SimpleNamespace(json=AsyncMock(return_value={}))
+        from openjarvis.engine.multi import MultiEngine
+
+        request = SimpleNamespace(
+            json=AsyncMock(return_value={}),
+            app=SimpleNamespace(state=SimpleNamespace(engine=MultiEngine([]))),
+        )
         result = await routes.reload_cloud_engine(request)
-        assert result["status"] == "no_cloud"
+        assert result["status"] == "ok"
         keys = os.environ
 
     assert keys["OPENAI_API_KEY"] == "fake-openai-key"
