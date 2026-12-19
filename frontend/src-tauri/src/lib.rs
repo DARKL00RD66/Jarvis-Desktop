@@ -3334,17 +3334,7 @@ async fn get_overlay_conversation() -> Result<String, String> {
 static WINDOWS_WIDGET_CREATE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(target_os = "windows")]
-fn toggle_windows_widget(app: &tauri::AppHandle) {
-    if let Some(window) = app.get_webview_window("widget") {
-        if window.is_visible().unwrap_or(false) {
-            let _ = window.hide();
-        } else {
-            let _ = window.show();
-            let _ = window.set_focus();
-        }
-        return;
-    }
-
+fn create_windows_widget(app: &tauri::AppHandle) {
     let app_handle = app.clone();
     std::thread::spawn(move || {
         let _guard = WINDOWS_WIDGET_CREATE_LOCK
@@ -3378,6 +3368,41 @@ fn toggle_windows_widget(app: &tauri::AppHandle) {
             eprintln!("Could not create Jarvis AI widget: {error}");
         }
     });
+}
+
+#[cfg(target_os = "windows")]
+fn show_windows_widget(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("widget") {
+        let _ = window.show();
+        let _ = window.set_focus();
+    } else {
+        create_windows_widget(app);
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn toggle_windows_widget(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("widget") {
+        if window.is_visible().unwrap_or(false) {
+            let _ = window.hide();
+        } else {
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+    } else {
+        create_windows_widget(app);
+    }
+}
+
+#[tauri::command]
+async fn show_overlay(app: tauri::AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    on_main_thread(|| unsafe { native_overlay::show() });
+    #[cfg(target_os = "windows")]
+    show_windows_widget(&app);
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let _ = app;
+    Ok(())
 }
 
 #[tauri::command]
@@ -3620,6 +3645,7 @@ pub fn run() {
             get_inference_source,
             set_inference_source,
             toggle_overlay,
+            show_overlay,
             hide_overlay,
             get_overlay_conversation,
         ])

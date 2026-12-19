@@ -3,7 +3,7 @@ import { Send, Square, Paperclip, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAppStore, generateId } from '../../lib/store';
 import { streamChat, streamResearch } from '../../lib/sse';
-import { fetchSavings } from '../../lib/api';
+import { fetchSavings, isTauri } from '../../lib/api';
 import { listConnectors, getSyncStatus } from '../../lib/connectors-api';
 import { serializeToolCallArguments } from '../../lib/tool-call';
 import {
@@ -178,6 +178,14 @@ export function InputArea() {
     if (!selectedModel) {
       toast.error('Pick a model first (⌘K)');
       return;
+    }
+
+    // Show the compact desktop widget when a conversation starts. This is
+    // idempotent: it never hides a widget that is already open.
+    if (isTauri()) {
+      void import('@tauri-apps/api/core')
+        .then(({ invoke }) => invoke('show_overlay'))
+        .catch(() => {});
     }
 
     setInput('');
