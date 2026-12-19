@@ -86,15 +86,15 @@ export default function App() {
         useAppStore.getState().addLogEntry({
           timestamp: Date.now(),
           level: 'info',
-          category: 'notification',
+          category: 'server',
           message: `Notification feedback saved; confidence threshold is now ${threshold}%.`,
         });
       }).catch((error) => {
         if (!mounted) return;
         useAppStore.getState().addLogEntry({
           timestamp: Date.now(),
-          level: 'warning',
-          category: 'notification',
+          level: 'warn',
+          category: 'server',
           message: `Could not save notification feedback: ${error instanceof Error ? error.message : String(error)}`,
         });
       });
