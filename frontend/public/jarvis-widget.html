@@ -644,6 +644,12 @@ body{padding:10px}
   }
   window.addEventListener('jarvis-widget-shown', registerActivity);
   window.addEventListener('jarvis-widget-activity', registerActivity);
+  window.addEventListener('jarvis-widget-hidden', () => {
+    stopIdleTimer();
+    discardRecording();
+    stopPlayback();
+    setVoiceStatus('');
+  });
   window.addEventListener('storage', (event) => {
     if (event.key === 'openjarvis-settings') refreshVoiceSettings();
   });
