@@ -1,6 +1,5 @@
 //! Explicit, bounded keyboard and pointer input for the shared Windows desktop.
 use crate::desktop_control::ActionLease;
-use windows::Win32::Foundation::POINT;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_TYPE, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE,
     MOUSEINPUT, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
@@ -37,7 +36,7 @@ pub fn move_pointer(x: i32, y: i32, confirmed: bool, action: &ActionLease) -> Re
     require_confirmation(confirmed)?;
     validate_screen_point(x, y)?;
     action.ensure_active()?;
-    unsafe { SetCursorPos(POINT { x, y }) }
+    unsafe { SetCursorPos(x, y) }
         .map_err(|error| format!("Windows could not move the pointer: {error}"))
 }
 
