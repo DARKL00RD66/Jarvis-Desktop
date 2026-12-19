@@ -122,7 +122,9 @@ body{padding:10px}
   let currentAudio = null;
   let currentAudioUrl = null;
   let currentSpeakButton = null;
-  let ttsAvailable = null;
+  let speechRequestController = null;
+  let speechLoading = false;
+  let speechSequence = 0;
   let idleTimer = 0;
   const IDLE_TIMEOUT_MS = 120_000;
 
@@ -135,11 +137,11 @@ body{padding:10px}
 
   function scheduleIdleHide() {
     stopIdleTimer();
-    if (streaming || micState !== 'idle' || currentAudio) return;
+    if (streaming || micState !== 'idle' || currentAudio || speechLoading) return;
     idleTimer = window.setTimeout(() => {
       idleTimer = 0;
       // Keep drafts, recordings, transcription and playback visible.
-      if (streaming || micState !== 'idle' || currentAudio || promptEl.value.trim()) {
+      if (streaming || micState !== 'idle' || currentAudio || speechLoading || promptEl.value.trim()) {
         scheduleIdleHide();
         return;
       }
@@ -182,6 +184,12 @@ body{padding:10px}
   }
 
   function stopPlayback() {
+    speechSequence += 1;
+    if (speechRequestController) {
+      speechRequestController.abort();
+      speechRequestController = null;
+    }
+    speechLoading = false;
     if (currentAudio) {
       currentAudio.onended = null;
       currentAudio.onerror = null;
@@ -194,6 +202,7 @@ body{padding:10px}
       currentAudioUrl = null;
     }
     if (currentSpeakButton) {
+      currentSpeakButton.disabled = false;
       currentSpeakButton.textContent = '▶ Ouvir';
       currentSpeakButton.setAttribute('aria-pressed', 'false');
       currentSpeakButton = null;
@@ -224,6 +233,10 @@ body{padding:10px}
 
     stopPlayback();
     stopIdleTimer();
+    const sequence = speechSequence;
+    const controller = new AbortController();
+    speechRequestController = controller;
+    speechLoading = true;
     if (button) {
       currentSpeakButton = button;
       button.textContent = 'Preparando áudio…';
@@ -235,7 +248,9 @@ body{padding:10px}
       const response = await request('/v1/speech/synthesize', {
         method: 'POST',
         body: JSON.stringify({ text }),
+        signal: controller.signal,
       });
+      if (sequence !== speechSequence) return;
       if (!response.ok) {
         let detail = 'Falha ao gerar áudio (HTTP ' + response.status + ').';
         try { const payload = await response.json(); if (payload.detail) detail = String(payload.detail); } catch {}
@@ -243,7 +258,10 @@ body{padding:10px}
       }
 
       const blob = await response.blob();
+      if (sequence !== speechSequence) return;
       if (!blob.size) throw new Error('O serviço de voz não retornou áudio.');
+      speechLoading = false;
+      speechRequestController = null;
       currentAudioUrl = URL.createObjectURL(blob);
       const audio = new Audio(currentAudioUrl);
       currentAudio = audio;
@@ -268,9 +286,12 @@ body{padding:10px}
       };
       await audio.play();
     } catch (error) {
+      if (sequence !== speechSequence) return;
       stopPlayback();
       statusEl.textContent = 'SISTEMA PRONTO';
-      setVoiceStatus(error instanceof Error ? error.message : String(error), true);
+      if (!(error instanceof DOMException && error.name === 'AbortError')) {
+        setVoiceStatus(error instanceof Error ? error.message : String(error), true);
+      }
       scheduleIdleHide();
     } finally {
       if (button && currentSpeakButton !== button) button.disabled = false;
@@ -653,11 +674,9 @@ body{padding:10px}
     void request('/v1/speech/tts/health', { headers: {} })
       .then((response) => response.ok ? response.json() : { available: false })
       .then((health) => {
-        ttsAvailable = !!health.available;
-        if (!ttsAvailable) setVoiceStatus('Saída de voz não configurada neste servidor.');
+        if (!health.available) setVoiceStatus('Saída de voz não configurada neste servidor.');
       })
       .catch(() => {
-        ttsAvailable = false;
       });
   }
 

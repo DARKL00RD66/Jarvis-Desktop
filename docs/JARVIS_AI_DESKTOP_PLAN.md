@@ -55,6 +55,7 @@ The upstream OpenJarvis project remains unchanged.
 - [ ] Add NVIDIA API provider with API key stored outside source control.
 - [ ] Add speech-to-text and text-to-speech adapters with lazy initialization.
 - [ ] Add a wake-word option that can be disabled at any time.
+- [x] Connect the widget to existing speech-to-text and text-to-speech endpoints: push-to-talk fills the message draft for review; speech playback is manual or follows the saved auto-play preference.
 - [ ] Add microphone permission and visible listening indicator.
 
 ### Phase 3 — Windows operator
