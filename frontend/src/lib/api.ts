@@ -1366,6 +1366,28 @@ export async function submitNotificationFeedback(
 
 
 // ---------------------------------------------------------------------------
+// Shared Windows desktop observation
+// ---------------------------------------------------------------------------
+
+export interface DesktopWindowInfo {
+  handle: number;
+  title: string;
+  is_foreground: boolean;
+}
+
+export async function getDesktopWindows(): Promise<DesktopWindowInfo[]> {
+  if (!isTauri()) return [];
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<DesktopWindowInfo[]>('get_desktop_windows');
+}
+
+export async function getForegroundDesktopWindow(): Promise<DesktopWindowInfo | null> {
+  if (!isTauri()) return null;
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<DesktopWindowInfo | null>('get_foreground_desktop_window');
+}
+
+// ---------------------------------------------------------------------------
 // Local wake-word listener (Windows desktop)
 // ---------------------------------------------------------------------------
 

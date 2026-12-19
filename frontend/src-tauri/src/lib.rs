@@ -1,4 +1,6 @@
 #[cfg(target_os = "windows")]
+mod desktop_windows;
+#[cfg(target_os = "windows")]
 mod wake_word_monitor;
 #[cfg(target_os = "windows")]
 mod windows_event_monitor;
@@ -4197,6 +4199,30 @@ async fn hide_overlay(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 // ---------------------------------------------------------------------------
+#[cfg(target_os = "windows")]
+#[tauri::command]
+fn get_desktop_windows() -> Result<Vec<desktop_windows::DesktopWindow>, String> {
+    desktop_windows::list_windows()
+}
+
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+fn get_desktop_windows() -> Result<Vec<serde_json::Value>, String> {
+    Ok(Vec::new())
+}
+
+#[cfg(target_os = "windows")]
+#[tauri::command]
+fn get_foreground_desktop_window() -> Result<Option<desktop_windows::DesktopWindow>, String> {
+    desktop_windows::foreground_window()
+}
+
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+fn get_foreground_desktop_window() -> Result<Option<serde_json::Value>, String> {
+    Ok(None)
+}
+
 // App entry point
 // ---------------------------------------------------------------------------
 
@@ -4464,6 +4490,8 @@ pub fn run() {
             set_wake_word_enabled,
             pause_wake_word_monitor,
             resume_wake_word_monitor,
+            get_desktop_windows,
+            get_foreground_desktop_window,
             hide_overlay,
             get_overlay_conversation,
         ])
