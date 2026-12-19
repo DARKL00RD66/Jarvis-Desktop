@@ -1453,3 +1453,14 @@ export async function setWakeWordEnabled(enabled: boolean): Promise<WakeWordStat
   const { invoke } = await import('@tauri-apps/api/core');
   return invoke<WakeWordStatus>('set_wake_word_enabled', { enabled });
 }
+
+/** Activate a standard button after explicit confirmation in the UI. */
+export async function invokeDesktopButton(windowHandle: number, elementIndex: number, element: DesktopElementInfo): Promise<void> {
+  if (!isTauri()) throw new Error('Desktop control is available in the desktop app only.');
+  if (!Number.isSafeInteger(windowHandle) || windowHandle <= 0 || !Number.isSafeInteger(elementIndex) || elementIndex < 0) throw new Error('Invalid desktop control target');
+  if (element.control_type !== 50000 || (!element.name && !element.automation_id) || !element.is_enabled || element.is_offscreen || element.is_password) {
+    throw new Error('Only visible, enabled, identified standard buttons can be activated.');
+  }
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('invoke_desktop_button', { windowHandle, elementIndex, expectedName: element.name, expectedAutomationId: element.automation_id, expectedControlType: element.control_type });
+}

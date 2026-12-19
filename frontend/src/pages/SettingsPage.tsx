@@ -34,6 +34,7 @@ import {
   getWakeWordStatus,
   setWakeWordEnabled,
   focusDesktopElement,
+  invokeDesktopButton,
   getDesktopWindows,
   inspectDesktopWindow,
   type DesktopWindowInfo,
@@ -255,6 +256,8 @@ function DesktopInspectionSection() {
   const [loaded, setLoaded] = useState(false);
   const [focusBusy, setFocusBusy] = useState<number | null>(null);
   const [focusMessage, setFocusMessage] = useState('');
+  const [invokeBusy, setInvokeBusy] = useState<number | null>(null);
+  const [invokeMessage, setInvokeMessage] = useState('');
 
   const refreshWindows = async () => {
     setBusy(true);
@@ -292,7 +295,7 @@ function DesktopInspectionSection() {
   return (
     <Section title="Desktop — inspection and focus">
       <p className="text-xs mb-3" style={{ color: 'var(--color-text-tertiary)' }}>
-        Lists visible windows and reads control labels on request. Focus moves only after you press Focus and confirm; field values are never read and controls are never activated.
+        Lists visible windows and reads control labels on request. Focus moves only after you press Focus and confirm; field values are never read and buttons are activated only after a separate confirmation.
       </p>
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <button
@@ -363,6 +366,27 @@ function DesktopInspectionSection() {
                     className="shrink-0 px-2 py-1 rounded disabled:opacity-40" style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)' }}>
                     {focusBusy === index ? 'Focusing…' : 'Focus'}
                   </button>
+                  {element.control_type === 50000 && (
+                    <button
+                      type="button"
+                      disabled={!canFocus || invokeBusy !== null || !selected}
+                      onClick={() => {
+                        if (!selected) return;
+                        const label = element.name || element.automation_id;
+                        const confirmed = window.confirm('Activate the button “' + label + '” in “' + selected.title + '”? This may submit, send, delete, purchase, or change something in that application. Continue only if you recognize this exact action.');
+                        if (!confirmed) return;
+                        setInvokeBusy(index); setInvokeMessage('');
+                        void invokeDesktopButton(selected.handle, index, element)
+                          .then(() => setInvokeMessage('Activated button: ' + label + '.'))
+                          .catch((reason) => setInvokeMessage(reason instanceof Error ? reason.message : String(reason)))
+                          .finally(() => setInvokeBusy(null));
+                      }}
+                      className="shrink-0 px-2 py-1 rounded disabled:opacity-40"
+                      style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)' }}
+                    >
+                      {invokeBusy === index ? 'Activating…' : 'Activate'}
+                    </button>
+                  )}
                 </div>
                 <div className="text-[10px]" style={{ color: 'var(--color-text-tertiary)' }}>
                   {element.is_enabled ? 'Enabled' : 'Disabled'} · depth {element.depth}
@@ -375,6 +399,7 @@ function DesktopInspectionSection() {
         </div>
       )}
       {focusMessage && <p role="status" className="text-xs mt-2" style={{ color: 'var(--color-text-secondary)' }}>{focusMessage}</p>}
+      {invokeMessage && <p role="status" className="text-xs mt-2" style={{ color: 'var(--color-text-secondary)' }}>{invokeMessage}</p>}
       {loaded && windows.length === 0 && !error && (
         <p className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
           No titled visible windows were found.
