@@ -27,6 +27,12 @@ import {
   getMemoryStats,
   getInferenceSource,
   setInferenceSource,
+  getModelRoutingSettings,
+  updateModelRoutingSettings,
+  getProactiveNotificationPreferences,
+  setProactiveNotificationPreferences,
+  type ProactiveNotificationPreferences,
+  type ModelRoutingSettings,
   getCloudKeyStatus,
   saveCloudKey,
   fetchToolCredentialStatus,
@@ -37,6 +43,7 @@ import {
   type MemoryStats,
 } from '../lib/api';
 import { isAutoUpdateDisabled, setAutoUpdateDisabled } from '../components/Desktop/UpdateChecker';
+import { getAutostartEnabled, setAutostartEnabled } from '../lib/autostart';
 
 const CLOUD_KEY_STATUS_CHANGED = 'openjarvis-cloud-key-status-changed';
 
@@ -298,6 +305,9 @@ export function SettingsPage() {
   const [saved, setSaved] = useState(false);
 
   const [autoUpdateEnabled, setAutoUpdateEnabled] = useState(() => !isAutoUpdateDisabled());
+  const [startWithWindows, setStartWithWindows] = useState<boolean | null>(null);
+  const [autostartBusy, setAutostartBusy] = useState(false);
+  const [autostartError, setAutostartError] = useState('');
   const [updateCheckState, setUpdateCheckState] = useState<'idle' | 'checking' | 'available' | 'latest'>('idle');
 
   const handleAutoUpdateToggle = useCallback((enabled: boolean) => {
@@ -342,6 +352,61 @@ export function SettingsPage() {
   const [customEngine, setCustomEngine] = useState('lmstudio');
   const [customKey, setCustomKey] = useState('');
   const [srcMsg, setSrcMsg] = useState('');
+  const [modelRouting, setModelRouting] = useState<ModelRoutingSettings | null>(null);
+  const [quickFallbackText, setQuickFallbackText] = useState('');
+  const [qualityFallbackText, setQualityFallbackText] = useState('');
+  const [modelRoutingBusy, setModelRoutingBusy] = useState(false);
+  const [freeEndpointConfirmed, setFreeEndpointConfirmed] = useState(false);
+  const [modelRoutingMessage, setModelRoutingMessage] = useState('');
+  const [modelRoutingError, setModelRoutingError] = useState('');
+  const [proactivePreferences, setProactivePreferences] = useState<ProactiveNotificationPreferences | null>(null);
+  const [proactiveBusy, setProactiveBusy] = useState(false);
+  const [proactiveError, setProactiveError] = useState('');
+  const [proactiveMessage, setProactiveMessage] = useState('');
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let cancelled = false;
+    getAutostartEnabled()
+      .then((enabled) => {
+        if (!cancelled) setStartWithWindows(enabled);
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setAutostartError(error instanceof Error ? error.message : String(error));
+          setStartWithWindows(false);
+        }
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let cancelled = false;
+    getProactiveNotificationPreferences()
+      .then((value) => {
+        if (!cancelled) setProactivePreferences(value);
+      })
+      .catch((error) => {
+        if (!cancelled) setProactiveError(error instanceof Error ? error.message : String(error));
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    getModelRoutingSettings()
+      .then((value) => {
+        if (cancelled) return;
+        setModelRouting(value);
+        setQuickFallbackText(value.quick_fallback_models.join('\n'));
+        setQualityFallbackText(value.quality_fallback_models.join('\n'));
+      })
+      .catch((error) => {
+        if (!cancelled) setModelRoutingError(error instanceof Error ? error.message : String(error));
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     getInferenceSource().then((s) => {
@@ -351,6 +416,55 @@ export function SettingsPage() {
       if (s.engine) setCustomEngine(s.engine);
     }).catch(() => {});
   }, []);
+
+  const saveProactivePreferences = async () => {
+    if (!proactivePreferences) return;
+    setProactiveBusy(true);
+    setProactiveError('');
+    setProactiveMessage('');
+    try {
+      const saved = await setProactiveNotificationPreferences(proactivePreferences);
+      setProactivePreferences(saved);
+      setProactiveMessage('Notification preferences saved.');
+      showSaved();
+    } catch (error) {
+      setProactiveError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setProactiveBusy(false);
+    }
+  };
+
+  const saveModelRouting = async () => {
+    setModelRoutingBusy(true);
+    setModelRoutingError('');
+    setModelRoutingMessage('');
+    try {
+      const savedRouting = await updateModelRoutingSettings({
+        quick_fallback_models: quickFallbackText.split(/\r?\n/).map((value) => value.trim()).filter(Boolean),
+        quality_fallback_models: qualityFallbackText.split(/\r?\n/).map((value) => value.trim()).filter(Boolean),
+        quality_fallback_to_quick: modelRouting?.quality_fallback_to_quick ?? true,
+        fallback_max_attempts: modelRouting?.fallback_max_attempts ?? 3,
+        free_endpoint_confirmed: freeEndpointConfirmed,
+      });
+      setModelRouting(savedRouting);
+      setQuickFallbackText(savedRouting.quick_fallback_models.join('\n'));
+      setQualityFallbackText(savedRouting.quality_fallback_models.join('\n'));
+      setModelRoutingMessage('Saved. Automatic switching is active.');
+      showSaved();
+    } catch (error) {
+      setModelRoutingError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setModelRoutingBusy(false);
+    }
+  };
+
+  const toggleQualityToQuick = () => {
+    if (!modelRouting) return;
+    setModelRouting({
+      ...modelRouting,
+      quality_fallback_to_quick: !modelRouting.quality_fallback_to_quick,
+    });
+  };
 
   const saveSource = useCallback(async () => {
     try {
@@ -406,6 +520,22 @@ export function SettingsPage() {
   const showSaved = () => {
     setSaved(true);
     setTimeout(() => setSaved(false), 1500);
+  };
+
+  const handleAutostartToggle = async () => {
+    if (startWithWindows === null || autostartBusy) return;
+    const next = !startWithWindows;
+    setAutostartBusy(true);
+    setAutostartError('');
+    try {
+      await setAutostartEnabled(next);
+      setStartWithWindows(next);
+      showSaved();
+    } catch (error) {
+      setAutostartError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setAutostartBusy(false);
+    }
   };
 
   const handleExport = () => {
@@ -541,6 +671,36 @@ export function SettingsPage() {
             </SettingRow>
           </Section>
 
+          {isTauri() && (
+            <Section title="Windows integration">
+              <SettingRow
+                label="Start with Windows"
+                description="Launch Jarvis AI quietly in the system tray when you sign in."
+              >
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={startWithWindows === true}
+                  disabled={startWithWindows === null || autostartBusy}
+                  onClick={() => void handleAutostartToggle()}
+                  className="min-w-28 px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  style={{
+                    background: startWithWindows ? 'var(--color-accent)' : 'var(--color-bg-secondary)',
+                    color: startWithWindows ? 'white' : 'var(--color-text-secondary)',
+                    border: '1px solid var(--color-border)',
+                  }}
+                >
+                  {autostartBusy ? 'Saving...' : startWithWindows === null ? 'Checking...' : startWithWindows ? 'Enabled' : 'Disabled'}
+                </button>
+              </SettingRow>
+              {autostartError && (
+                <p role="alert" className="mt-2 text-xs" style={{ color: 'var(--color-error)' }}>
+                  {autostartError}
+                </p>
+              )}
+            </Section>
+          )}
+
           {/* Connection */}
           <Section title="Connection">
             <SettingRow label="Server status" description={serverInfo ? `${serverInfo.engine} / ${serverInfo.model}` : 'Not connected'}>
@@ -611,9 +771,16 @@ export function SettingsPage() {
                     style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
                 </SettingRow>
                 <SettingRow label="Server type" description="OpenAI-compatible engine">
-                  <select value={customEngine} onChange={(e) => { setCustomEngine(e.target.value); setSrcMsg(''); }}
+                  <select value={customEngine} onChange={(e) => {
+                    const nextEngine = e.target.value;
+                    setCustomEngine(nextEngine);
+                    if (nextEngine === 'nim') setCustomHost('https://integrate.api.nvidia.com');
+                    else if (customHost === 'https://integrate.api.nvidia.com') setCustomHost('http://localhost:1234/v1');
+                    setSrcMsg('');
+                  }}
                     className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
                     style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}>
+                    <option value="nim">NVIDIA NIM</option>
                     <option value="lmstudio">LM Studio</option>
                     <option value="vllm">vLLM</option>
                     <option value="sglang">SGLang</option>
@@ -621,8 +788,8 @@ export function SettingsPage() {
                     <option value="mlx">MLX</option>
                   </select>
                 </SettingRow>
-                <SettingRow label="API key (optional)" description="Only if your server requires one">
-                  <input type="password" value={customKey} onChange={(e) => { setCustomKey(e.target.value); setSrcMsg(''); }} placeholder="leave blank if none"
+                <SettingRow label={customEngine === 'nim' ? 'NVIDIA API Key' : 'API key (optional)'} description={customEngine === 'nim' ? 'NVIDIA Build API key; stored securely.' : 'Only if your server requires one'}>
+                  <input type="password" value={customKey} onChange={(e) => { setCustomKey(e.target.value); setSrcMsg(''); }} placeholder={customEngine === 'nim' ? 'nvapi-...' : 'leave blank if none'}
                     className="text-sm px-3 py-1.5 rounded-lg outline-none w-56"
                     style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
                 </SettingRow>
@@ -647,6 +814,7 @@ export function SettingsPage() {
             </div>
             <SettingRow label="Cloud providers" description="Green dot means API key is configured">
               <div className="flex flex-wrap gap-3">
+                <CloudProviderStatus label="NVIDIA NIM" keyName="NIM_API_KEY" />
                 <CloudProviderStatus label="OpenAI" keyName="OPENAI_API_KEY" />
                 <CloudProviderStatus label="Anthropic" keyName="ANTHROPIC_API_KEY" />
                 <CloudProviderStatus label="Google" keyName="GEMINI_API_KEY" />
@@ -656,8 +824,163 @@ export function SettingsPage() {
             </SettingRow>
           </Section>
 
+          {/* Proactive notifications */}
+          {isTauri() && (
+            <Section title="Proactive notifications">
+              <p className="text-xs mb-3 leading-relaxed" style={{ color: 'var(--color-text-secondary)' }}>
+                Allow Jarvis to surface important Windows events. Repeated events are suppressed for 15 minutes, and low-confidence events are ignored.
+              </p>
+              <SettingRow
+                label="Enable proactive notifications"
+                description="Show important alerts in Windows and the Jarvis widget."
+              >
+                <input
+                  type="checkbox"
+                  aria-label="Enable proactive notifications"
+                  checked={proactivePreferences?.enabled ?? false}
+                  disabled={!proactivePreferences || proactiveBusy}
+                  onChange={(event) => setProactivePreferences((current) => current ? { ...current, enabled: event.target.checked } : current)}
+                  className="accent-[var(--color-accent)]"
+                />
+              </SettingRow>
+              <div className="mt-3">
+                <div className="flex items-center justify-between text-xs mb-2" style={{ color: 'var(--color-text-secondary)' }}>
+                  <label htmlFor="proactive-confidence">Minimum event confidence</label>
+                  <strong>{proactivePreferences?.confidenceThreshold ?? 70}%</strong>
+                </div>
+                <input
+                  id="proactive-confidence"
+                  type="range"
+                  min={50}
+                  max={100}
+                  step={5}
+                  value={proactivePreferences?.confidenceThreshold ?? 70}
+                  disabled={!proactivePreferences?.enabled || proactiveBusy}
+                  onChange={(event) => setProactivePreferences((current) => current ? { ...current, confidenceThreshold: Number(event.target.value) } : current)}
+                  className="w-full accent-[var(--color-accent)]"
+                />
+                <div className="flex justify-between text-[10px]" style={{ color: 'var(--color-text-tertiary)' }}>
+                  <span>More alerts</span>
+                  <span>Only high-confidence alerts</span>
+                </div>
+              </div>
+              {proactiveError && (
+                <p role="alert" className="text-xs mt-3" style={{ color: 'var(--color-error)' }}>
+                  {proactiveError}
+                </p>
+              )}
+              {proactiveMessage && (
+                <p className="text-xs mt-3" style={{ color: 'var(--color-success)' }}>
+                  {proactiveMessage}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => void saveProactivePreferences()}
+                disabled={!proactivePreferences || proactiveBusy}
+                className="mt-3 px-3 py-2 rounded-lg text-xs font-medium cursor-pointer disabled:opacity-50"
+                style={{ background: 'var(--color-accent)', color: 'white' }}
+              >
+                {proactiveBusy ? 'Saving...' : 'Save notification preferences'}
+              </button>
+            </Section>
+          )}
+
+          {/* Automatic model fallback */}
+          <Section title="Automatic model fallback">
+            <p className="text-xs mb-3 leading-relaxed" style={{ color: 'var(--color-text-secondary)' }}>
+              Jarvis uses the quick list for normal conversation and the quality list for programming and complex projects.
+              Add only NVIDIA NIM model IDs currently marked <strong>Free Endpoint</strong> in NVIDIA Build.
+              The NIM API does not expose a reliable pricing flag, so Jarvis cannot verify free pricing automatically.
+            </p>
+            <label className="block text-xs font-medium mb-2" style={{ color: 'var(--color-text)' }}>
+              Quick models — conversations and simple tasks
+              <textarea
+                aria-label="Quick fallback model IDs"
+                rows={3}
+                value={quickFallbackText}
+                onChange={(event) => { setQuickFallbackText(event.target.value); setFreeEndpointConfirmed(false); setModelRoutingMessage(''); }}
+                placeholder="model-id-from-nvidia-build"
+                className="block w-full mt-1.5 px-3 py-2 rounded-lg text-xs outline-none font-mono"
+                style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}
+              />
+            </label>
+            <label className="block text-xs font-medium mb-3" style={{ color: 'var(--color-text)' }}>
+              Quality models — programming and complex projects
+              <textarea
+                aria-label="Quality fallback model IDs"
+                rows={3}
+                value={qualityFallbackText}
+                onChange={(event) => { setQualityFallbackText(event.target.value); setFreeEndpointConfirmed(false); setModelRoutingMessage(''); }}
+                placeholder="model-id-from-nvidia-build"
+                className="block w-full mt-1.5 px-3 py-2 rounded-lg text-xs outline-none font-mono"
+                style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}
+              />
+            </label>
+            <p className="text-[11px] mb-3" style={{ color: 'var(--color-text-tertiary)' }}>
+              Enter one exact model ID per line. Put the fastest models first in the quick list and the strongest models first in the quality list.
+            </p>
+            <label className="flex items-start gap-2 mb-3 text-xs cursor-pointer" style={{ color: 'var(--color-text-secondary)' }}>
+              <input
+                type="checkbox"
+                checked={freeEndpointConfirmed}
+                onChange={(event) => setFreeEndpointConfirmed(event.target.checked)}
+                className="mt-0.5 accent-[var(--color-accent)]"
+              />
+              I checked NVIDIA Build and confirm that every model ID in these lists is currently labeled Free Endpoint.
+            </label>
+            <label className="flex items-start gap-2 mb-3 text-xs cursor-pointer" style={{ color: 'var(--color-text-secondary)' }}>
+              <input
+                type="checkbox"
+                checked={modelRouting?.quality_fallback_to_quick ?? true}
+                onChange={toggleQualityToQuick}
+                disabled={!modelRouting}
+                className="mt-0.5 accent-[var(--color-accent)]"
+              />
+              After all quality models fail, allow the quick list as a last resort.
+            </label>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
+                Maximum fallback attempts
+              </span>
+              <select
+                aria-label="Maximum fallback attempts"
+                value={modelRouting?.fallback_max_attempts ?? 3}
+                onChange={(event) => setModelRouting((current) => current ? { ...current, fallback_max_attempts: Number(event.target.value) } : current)}
+                className="text-xs px-2 py-1.5 rounded-lg"
+                style={{ background: 'var(--color-bg-secondary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}
+              >
+                {Array.from({ length: 10 }, (_, index) => index + 1).map((value) => (
+                  <option key={value} value={value}>{value}</option>
+                ))}
+              </select>
+            </div>
+            {modelRoutingError && (
+              <p role="alert" className="text-xs mt-3" style={{ color: 'var(--color-error)' }}>
+                {modelRoutingError}
+              </p>
+            )}
+            {modelRoutingMessage && (
+              <p className="text-xs mt-3" style={{ color: 'var(--color-success)' }}>
+                {modelRoutingMessage}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={() => void saveModelRouting()}
+              disabled={modelRoutingBusy || !modelRouting || (!!(quickFallbackText.trim() || qualityFallbackText.trim()) && !freeEndpointConfirmed)}
+              className="mt-3 px-3 py-2 rounded-lg text-xs font-medium cursor-pointer disabled:opacity-50"
+              style={{ background: 'var(--color-accent)', color: 'white' }}
+            >
+              {modelRoutingBusy ? 'Saving...' : 'Save fallback models'}
+            </button>
+          </Section>
+
           {/* API Keys */}
           <Section title="API Keys">
+            <SettingRow label="NVIDIA NIM" description="NVIDIA Build model endpoints. Store your private API key here.">
+              <ApiKeyInput keyName="NIM_API_KEY" placeholder="nvapi-..." toolName="nvidia_nim" />
+            </SettingRow>
             <SettingRow label="OpenAI" description="GPT-4, GPT-3.5, etc.">
               <ApiKeyInput keyName="OPENAI_API_KEY" placeholder="sk-..." />
             </SettingRow>

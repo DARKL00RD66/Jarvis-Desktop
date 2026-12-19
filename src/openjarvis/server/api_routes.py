@@ -1326,6 +1326,9 @@ def include_all_routes(app) -> None:
     app.include_router(speech_router)
     app.include_router(feedback_router)
     app.include_router(optimize_router)
+    from openjarvis.server.model_routing_routes import router as model_routing_router
+
+    app.include_router(model_routing_router)
 
     # Agent Manager routes (if available)
     try:

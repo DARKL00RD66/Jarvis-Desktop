@@ -1,8 +1,15 @@
-use std::sync::Arc;
-use std::time::Duration;
+#[cfg(target_os = "windows")]
+mod windows_event_monitor;
+
+use jarvis_desktop_core::{
+    EventPriority, Feedback, NotificationDecision, NotificationPolicy, ObservedEvent,
+};
+use std::sync::{Arc, Mutex as StdMutex};
+use std::time::{Duration, Instant};
 use tauri::menu::{MenuBuilder, MenuItemBuilder};
 use tauri::tray::TrayIconBuilder;
-use tauri::Manager;
+use tauri::webview::WebviewWindowBuilder;
+use tauri::{Emitter, Manager, State, WebviewUrl};
 use tauri_plugin_autostart::MacosLauncher;
 use tokio::sync::Mutex;
 
@@ -466,6 +473,185 @@ impl BackendManager {
 }
 
 type SharedBackend = Arc<Mutex<BackendManager>>;
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProactiveNotificationPreferences {
+    enabled: bool,
+    confidence_threshold: u8,
+}
+
+impl Default for ProactiveNotificationPreferences {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            confidence_threshold: 70,
+        }
+    }
+}
+
+struct NotificationRuntime {
+    preferences: ProactiveNotificationPreferences,
+    policy: NotificationPolicy,
+}
+
+impl NotificationRuntime {
+    fn new(preferences: ProactiveNotificationPreferences) -> Self {
+        let mut policy = NotificationPolicy::default();
+        policy.set_confidence_threshold(preferences.confidence_threshold);
+        Self {
+            preferences,
+            policy,
+        }
+    }
+}
+
+type SharedNotificationRuntime = Arc<StdMutex<NotificationRuntime>>;
+
+#[cfg(target_os = "windows")]
+type SharedWindowsEventMonitor = Arc<StdMutex<Option<windows_event_monitor::WindowsEventMonitor>>>;
+#[cfg(not(target_os = "windows"))]
+type SharedWindowsEventMonitor = Arc<StdMutex<Option<()>>>;
+
+#[cfg(target_os = "windows")]
+fn start_windows_event_monitor(
+    app: &tauri::AppHandle,
+    runtime: SharedNotificationRuntime,
+    monitor: &SharedWindowsEventMonitor,
+) -> Result<(), String> {
+    let mut slot = monitor
+        .lock()
+        .map_err(|_| "Windows event monitor state is unavailable.".to_string())?;
+    if slot.is_some() {
+        return Ok(());
+    }
+
+    let app_handle = app.clone();
+    let event_runtime = runtime.clone();
+    let service = windows_event_monitor::WindowsEventMonitor::start(move |notice| {
+        let event = ReportObservedEventRequest {
+            key: notice.key,
+            title: notice.title,
+            summary: notice.summary,
+            priority: notice.priority,
+            confidence: notice.confidence,
+        };
+        if let Err(error) = dispatch_observed_event(&app_handle, &event_runtime, event) {
+            eprintln!("Jarvis AI could not process a Windows event notification: {error}");
+        }
+    })?;
+    *slot = Some(service);
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn start_windows_event_monitor(
+    _app: &tauri::AppHandle,
+    _runtime: SharedNotificationRuntime,
+    _monitor: &SharedWindowsEventMonitor,
+) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn stop_windows_event_monitor(monitor: &SharedWindowsEventMonitor) {
+    let service = monitor.lock().ok().and_then(|mut slot| slot.take());
+    if let Some(mut service) = service {
+        service.stop();
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn stop_windows_event_monitor(_monitor: &SharedWindowsEventMonitor) {}
+
+fn notification_preferences_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| format!("Could not resolve Jarvis AI settings folder: {error}"))?;
+    Ok(config_dir.join("proactive-notifications.json"))
+}
+
+fn load_notification_preferences(app: &tauri::AppHandle) -> ProactiveNotificationPreferences {
+    let Ok(path) = notification_preferences_path(app) else {
+        return ProactiveNotificationPreferences::default();
+    };
+    let Ok(contents) = std::fs::read(path) else {
+        return ProactiveNotificationPreferences::default();
+    };
+    let Ok(mut preferences) = serde_json::from_slice::<ProactiveNotificationPreferences>(&contents)
+    else {
+        return ProactiveNotificationPreferences::default();
+    };
+    preferences.confidence_threshold = preferences.confidence_threshold.min(100);
+    preferences
+}
+
+fn save_notification_preferences(
+    app: &tauri::AppHandle,
+    preferences: &ProactiveNotificationPreferences,
+) -> Result<(), String> {
+    let path = notification_preferences_path(app)?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| "Could not resolve Jarvis AI settings folder.".to_string())?;
+    std::fs::create_dir_all(parent)
+        .map_err(|error| format!("Could not create Jarvis AI settings folder: {error}"))?;
+    let contents = serde_json::to_vec_pretty(preferences)
+        .map_err(|error| format!("Could not encode notification preferences: {error}"))?;
+    std::fs::write(path, contents)
+        .map_err(|error| format!("Could not save notification preferences: {error}"))
+}
+
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReportObservedEventRequest {
+    key: String,
+    title: String,
+    summary: String,
+    priority: String,
+    confidence: u8,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProactiveNoticePayload {
+    key: String,
+    title: String,
+    summary: String,
+    priority: String,
+    confidence: u8,
+}
+
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReportObservedEventResult {
+    decision: String,
+    notification_sent: bool,
+    widget_shown: bool,
+}
+
+fn parse_event_priority(value: &str) -> Option<EventPriority> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "background" => Some(EventPriority::Background),
+        "informational" | "info" => Some(EventPriority::Informational),
+        "important" | "warning" => Some(EventPriority::Important),
+        "critical" | "error" => Some(EventPriority::Critical),
+        _ => None,
+    }
+}
+
+fn encode_query_component(value: &str) -> String {
+    let mut encoded = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            encoded.push(byte as char);
+        } else {
+            use std::fmt::Write;
+            let _ = write!(&mut encoded, "%{byte:02X}");
+        }
+    }
+    encoded
+}
 
 /// Spawn exactly one tracked boot task. Keeping its handle lets recovery
 /// abort an in-flight endpoint check/model download before killing children.
@@ -2176,6 +2362,7 @@ const SECURE_KEY_SERVICE: &str = "OpenJarvis Cloud Keys";
 // overwrite an existing <ENGINE>_API_KEY while setup can still be cancelled.
 const PENDING_INFERENCE_API_KEY: &str = "OPENJARVIS_PENDING_INFERENCE_API_KEY";
 const MANAGED_CLOUD_KEY_NAMES: &[&str] = &[
+    "NIM_API_KEY",
     "OPENAI_API_KEY",
     "ANTHROPIC_API_KEY",
     "GEMINI_API_KEY",
@@ -3325,23 +3512,377 @@ async fn get_overlay_conversation() -> Result<String, String> {
     Ok("[]".into())
 }
 
+// The Windows widget is created lazily so its WebView2 process does not
+// consume memory while the user is not using it. Window creation runs off the
+// shortcut/event thread to avoid the WebView2 synchronous-creation deadlock.
+#[cfg(target_os = "windows")]
+static WINDOWS_WIDGET_CREATE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+#[cfg(target_os = "windows")]
+fn create_windows_widget(app: &tauri::AppHandle, initial_notice: Option<ProactiveNoticePayload>) {
+    let app_handle = app.clone();
+    std::thread::spawn(move || {
+        let _guard = WINDOWS_WIDGET_CREATE_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+        if let Some(window) = app_handle.get_webview_window("widget") {
+            show_existing_windows_widget(&window);
+            return;
+        }
+
+        let widget_url = if let Some(notice) = initial_notice.as_ref() {
+            match serde_json::to_string(notice) {
+                Ok(payload) => WebviewUrl::App(
+                    format!(
+                        "jarvis-widget.html?notice={}",
+                        encode_query_component(&payload)
+                    )
+                    .into(),
+                ),
+                Err(error) => {
+                    eprintln!("Could not encode Jarvis AI notice for the widget: {error}");
+                    WebviewUrl::App("jarvis-widget.html".into())
+                }
+            }
+        } else {
+            WebviewUrl::App("jarvis-widget.html".into())
+        };
+
+        let result = WebviewWindowBuilder::new(&app_handle, "widget", widget_url)
+            .title("Jarvis AI")
+            .inner_size(390.0, 590.0)
+            .min_inner_size(340.0, 460.0)
+            .resizable(true)
+            .decorations(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .shadow(true)
+            .visible(true)
+            .focused(true)
+            .build();
+
+        if let Err(error) = result {
+            eprintln!("Could not create Jarvis AI widget: {error}");
+        }
+    });
+}
+
+#[cfg(target_os = "windows")]
+fn show_existing_windows_widget(window: &tauri::WebviewWindow) {
+    let _ = window.show();
+    let _ = window.set_focus();
+    // Re-arm the widget idle timer after a manual or contextual reopen.
+    let _ = window.eval("window.dispatchEvent(new Event('jarvis-widget-shown'))");
+}
+
+#[cfg(target_os = "windows")]
+fn hide_existing_windows_widget(window: &tauri::WebviewWindow) {
+    // Stop microphone capture, transcription requests and playback before
+    // the native window is hidden through the tray, shortcut, or close box.
+    let _ = window.eval("window.dispatchEvent(new Event('jarvis-widget-hidden'))");
+    let _ = window.hide();
+}
+
+#[cfg(target_os = "windows")]
+fn show_windows_widget(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("widget") {
+        show_existing_windows_widget(&window);
+    } else {
+        create_windows_widget(app, None);
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn show_windows_widget_with_notice(app: &tauri::AppHandle, notice: &ProactiveNoticePayload) {
+    if let Some(window) = app.get_webview_window("widget") {
+        show_existing_windows_widget(&window);
+        if let Ok(payload) = serde_json::to_string(notice) {
+            let script = format!(
+                "window.dispatchEvent(new CustomEvent('jarvis-widget-notice', {{ detail: {payload} }}));"
+            );
+            let _ = window.eval(&script);
+        }
+    } else {
+        create_windows_widget(app, Some(notice.clone()));
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn dispatch_quiet_notice_to_visible_widget(
+    app: &tauri::AppHandle,
+    notice: &ProactiveNoticePayload,
+) {
+    if let Some(window) = app.get_webview_window("widget") {
+        if window.is_visible().unwrap_or(false) {
+            if let Ok(payload) = serde_json::to_string(notice) {
+                let script = format!(
+                    "window.dispatchEvent(new CustomEvent('jarvis-widget-notice', {{ detail: {payload} }}));"
+                );
+                let _ = window.eval(&script);
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn toggle_windows_widget(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("widget") {
+        if window.is_visible().unwrap_or(false) {
+            hide_existing_windows_widget(&window);
+        } else {
+            show_existing_windows_widget(&window);
+        }
+    } else {
+        create_windows_widget(app, None);
+    }
+}
+
 #[tauri::command]
-async fn toggle_overlay() -> Result<(), String> {
+async fn show_overlay(app: tauri::AppHandle) -> Result<(), String> {
     #[cfg(target_os = "macos")]
-    on_main_thread(|| unsafe { native_overlay::toggle() });
+    on_main_thread(|| unsafe { native_overlay::show() });
+    #[cfg(target_os = "windows")]
+    show_windows_widget(&app);
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let _ = app;
     Ok(())
 }
 
 #[tauri::command]
-async fn hide_overlay() -> Result<(), String> {
+async fn toggle_overlay(app: tauri::AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    on_main_thread(|| unsafe { native_overlay::toggle() });
+    #[cfg(target_os = "windows")]
+    toggle_windows_widget(&app);
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let _ = app;
+    Ok(())
+}
+
+#[tauri::command]
+async fn refresh_overlay_idle(app: tauri::AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    if let Some(window) = app.get_webview_window("widget") {
+        if window.is_visible().unwrap_or(false) {
+            window
+                .eval("window.dispatchEvent(new Event('jarvis-widget-activity'))")
+                .map_err(|error| error.to_string())?;
+        }
+    }
+    #[cfg(target_os = "macos")]
+    let _ = app;
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let _ = app;
+    Ok(())
+}
+
+#[tauri::command]
+fn get_proactive_notification_preferences(
+    runtime: State<'_, SharedNotificationRuntime>,
+) -> Result<ProactiveNotificationPreferences, String> {
+    runtime
+        .lock()
+        .map(|guard| guard.preferences.clone())
+        .map_err(|_| "Notification preferences are unavailable.".to_string())
+}
+
+#[tauri::command]
+fn set_proactive_notification_preferences(
+    app: tauri::AppHandle,
+    runtime: State<'_, SharedNotificationRuntime>,
+    monitor: State<'_, SharedWindowsEventMonitor>,
+    enabled: bool,
+    confidence_threshold: u8,
+) -> Result<ProactiveNotificationPreferences, String> {
+    if confidence_threshold > 100 {
+        return Err("Notification confidence must be between 0 and 100.".into());
+    }
+    let preferences = ProactiveNotificationPreferences {
+        enabled,
+        confidence_threshold,
+    };
+    save_notification_preferences(&app, &preferences)?;
+
+    {
+        let mut guard = runtime
+            .lock()
+            .map_err(|_| "Notification preferences are unavailable.".to_string())?;
+        guard.policy.set_confidence_threshold(confidence_threshold);
+        guard.preferences = preferences.clone();
+    }
+
+    if enabled {
+        start_windows_event_monitor(&app, runtime.inner().clone(), monitor.inner())?;
+    } else {
+        stop_windows_event_monitor(monitor.inner());
+    }
+
+    Ok(preferences)
+}
+
+#[tauri::command]
+fn submit_notification_feedback(
+    app: tauri::AppHandle,
+    runtime: State<'_, SharedNotificationRuntime>,
+    feedback: String,
+) -> Result<u8, String> {
+    let feedback = match feedback.trim().to_ascii_lowercase().as_str() {
+        "useful" => Feedback::Useful,
+        "unnecessary" => Feedback::Unnecessary,
+        "too_frequent" => Feedback::TooFrequent,
+        "should_have_been_reported" => Feedback::ShouldHaveBeenReported,
+        _ => return Err("Unsupported notification feedback value.".into()),
+    };
+
+    let preferences = {
+        let mut guard = runtime
+            .lock()
+            .map_err(|_| "Notification preferences are unavailable.".to_string())?;
+        guard.policy.apply_feedback(feedback);
+        let threshold = guard.policy.confidence_threshold();
+        guard.preferences.confidence_threshold = threshold;
+        guard.preferences.clone()
+    };
+
+    save_notification_preferences(&app, &preferences)?;
+    Ok(preferences.confidence_threshold)
+}
+
+fn dispatch_observed_event(
+    app: &tauri::AppHandle,
+    policy: &SharedNotificationRuntime,
+    event: ReportObservedEventRequest,
+) -> Result<ReportObservedEventResult, String> {
+    let key = event.key.trim();
+    let title = event.title.trim();
+    let summary = event.summary.trim();
+    if key.is_empty() || key.len() > 120 {
+        return Err("The event key must contain between 1 and 120 characters.".into());
+    }
+    if title.is_empty() || title.len() > 80 {
+        return Err("The notification title must contain between 1 and 80 characters.".into());
+    }
+    if summary.is_empty() || summary.len() > 280 {
+        return Err("The notification summary must contain between 1 and 280 characters.".into());
+    }
+    if event.confidence > 100 {
+        return Err("Event confidence must be between 0 and 100.".into());
+    }
+    let priority = parse_event_priority(&event.priority).ok_or_else(|| {
+        "Unknown event priority. Use informational, important, or critical.".to_string()
+    })?;
+
+    let observed = ObservedEvent {
+        key: key.to_string(),
+        summary: summary.to_string(),
+        priority,
+        confidence: event.confidence,
+    };
+    // Speech remains disabled until the dedicated voice pipeline is ready.
+    let decision = {
+        let mut guard = policy
+            .lock()
+            .map_err(|_| "Notification policy is unavailable.".to_string())?;
+        if guard.preferences.enabled {
+            guard.policy.assess(&observed, false, Instant::now())
+        } else {
+            NotificationDecision::Ignore
+        }
+    };
+
+    let notice = ProactiveNoticePayload {
+        key: key.to_string(),
+        title: title.to_string(),
+        summary: summary.to_string(),
+        priority: event.priority.trim().to_ascii_lowercase(),
+        confidence: event.confidence,
+    };
+
+    let mut notification_sent = false;
+    let mut widget_shown = false;
+    match decision {
+        NotificationDecision::Ignore => {}
+        NotificationDecision::ShowQuietly => {
+            #[cfg(target_os = "windows")]
+            dispatch_quiet_notice_to_visible_widget(app, &notice);
+            let _ = app.emit("jarvis://proactive-notice", &notice);
+        }
+        NotificationDecision::Notify | NotificationDecision::NotifyAndSpeak => {
+            use tauri_plugin_notification::NotificationExt;
+            match app
+                .notification()
+                .builder()
+                .title(notice.title.clone())
+                .body(notice.summary.clone())
+                .show()
+            {
+                Ok(()) => notification_sent = true,
+                Err(error) => {
+                    eprintln!("Jarvis AI could not display a Windows notification: {error}");
+                }
+            }
+
+            #[cfg(target_os = "windows")]
+            {
+                show_windows_widget_with_notice(app, &notice);
+                widget_shown = true;
+            }
+            #[cfg(target_os = "macos")]
+            {
+                on_main_thread(|| unsafe { native_overlay::show() });
+            }
+            let _ = app.emit("jarvis://proactive-notice", &notice);
+        }
+    }
+
+    let decision_name = match decision {
+        NotificationDecision::Ignore => "ignore",
+        NotificationDecision::ShowQuietly => "show_quietly",
+        NotificationDecision::Notify => "notify",
+        NotificationDecision::NotifyAndSpeak => "notify_and_speak",
+    };
+
+    Ok(ReportObservedEventResult {
+        decision: decision_name.into(),
+        notification_sent,
+        widget_shown,
+    })
+}
+
+#[tauri::command]
+fn report_observed_event(
+    app: tauri::AppHandle,
+    policy: State<'_, SharedNotificationRuntime>,
+    event: ReportObservedEventRequest,
+) -> Result<ReportObservedEventResult, String> {
+    dispatch_observed_event(&app, policy.inner(), event)
+}
+
+#[tauri::command]
+async fn hide_overlay(app: tauri::AppHandle) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     on_main_thread(|| unsafe { native_overlay::hide() });
+    #[cfg(target_os = "windows")]
+    if let Some(window) = app.get_webview_window("widget") {
+        hide_existing_windows_widget(&window);
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let _ = app;
     Ok(())
 }
 
 // ---------------------------------------------------------------------------
 // App entry point
 // ---------------------------------------------------------------------------
+
+fn should_start_hidden<I, S>(args: I) -> bool
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    args.into_iter().any(|arg| arg.as_ref() == "--hidden")
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -3371,6 +3912,12 @@ pub fn run() {
         .map(SetupStatus::starting)
         .unwrap_or_default();
     let status: SharedStatus = Arc::new(Mutex::new(initial_status));
+    let notification_policy: SharedNotificationRuntime = Arc::new(StdMutex::new(
+        NotificationRuntime::new(ProactiveNotificationPreferences::default()),
+    ));
+    let windows_event_monitor: SharedWindowsEventMonitor = Arc::new(StdMutex::new(None));
+    let setup_event_monitor = windows_event_monitor.clone();
+    let exit_event_monitor = windows_event_monitor.clone();
 
     let boot_backend_ref = backend.clone();
     let boot_status_ref = status.clone();
@@ -3378,6 +3925,8 @@ pub fn run() {
     tauri::Builder::default()
         .manage(backend.clone())
         .manage(status.clone())
+        .manage(notification_policy.clone())
+        .manage(windows_event_monitor.clone())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -3390,19 +3939,55 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
                 let _ = window.set_focus();
             }
         }))
+        // Closing the conversation window hides Jarvis instead of terminating
+        // the tray process and its managed backend. The tray's Quit action is
+        // the explicit way to exit the application.
+        .on_window_event(|window, event| {
+            if window.label() == "main" || window.label() == "widget" {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    #[cfg(target_os = "windows")]
+                    if window.label() == "widget" {
+                        if let Some(webview) = window.app_handle().get_webview_window("widget") {
+                            let _ = webview
+                                .eval("window.dispatchEvent(new Event('jarvis-widget-hidden'))");
+                        }
+                    }
+                    let _ = window.hide();
+                }
+            }
+        })
         .setup(move |app| {
+            let saved_notification_preferences = load_notification_preferences(app.handle());
+            let notifications_enabled = saved_notification_preferences.enabled;
+            if let Ok(mut runtime) = notification_policy.lock() {
+                *runtime = NotificationRuntime::new(saved_notification_preferences);
+            }
+            if notifications_enabled {
+                if let Err(error) = start_windows_event_monitor(
+                    app.handle(),
+                    notification_policy.clone(),
+                    &setup_event_monitor,
+                ) {
+                    eprintln!("Jarvis AI Windows event monitoring is unavailable: {error}");
+                }
+            }
+
             // System tray
-            let show = MenuItemBuilder::with_id("show", "Show / Hide").build(app)?;
+            let show = MenuItemBuilder::with_id("show", "Show / Hide main window").build(app)?;
+            let widget = MenuItemBuilder::with_id("widget", "Toggle Jarvis widget").build(app)?;
             let health = MenuItemBuilder::with_id("health", "Health: starting...")
                 .enabled(false)
                 .build(app)?;
-            let quit = MenuItemBuilder::with_id("quit", "Quit OpenJarvis").build(app)?;
+            let quit = MenuItemBuilder::with_id("quit", "Quit Jarvis AI").build(app)?;
 
             let menu = MenuBuilder::new(app)
                 .item(&show)
+                .item(&widget)
                 .separator()
                 .item(&health)
                 .separator()
@@ -3411,7 +3996,7 @@ pub fn run() {
 
             let _tray = TrayIconBuilder::with_id("main")
                 .icon(app.default_window_icon().unwrap().clone())
-                .tooltip("OpenJarvis")
+                .tooltip("Jarvis AI")
                 .menu(&menu)
                 .on_menu_event(move |app, event| match event.id().as_ref() {
                     "show" => {
@@ -3424,6 +4009,12 @@ pub fn run() {
                             }
                         }
                     }
+                    "widget" => {
+                        #[cfg(target_os = "windows")]
+                        toggle_windows_widget(app);
+                        #[cfg(target_os = "macos")]
+                        on_main_thread(|| unsafe { native_overlay::toggle() });
+                    }
                     "quit" => {
                         app.exit(0);
                     }
@@ -3431,27 +4022,56 @@ pub fn run() {
                 })
                 .build(app)?;
 
+            // The autostart entry passes --hidden so Windows starts quietly
+            // in the tray. A manual launch without that flag remains visible.
+            if should_start_hidden(std::env::args()) {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.hide();
+                }
+            }
+
             // Create native macOS overlay panel
             #[cfg(target_os = "macos")]
             unsafe {
                 native_overlay::create(include_str!("overlay.html"), JARVIS_PORT);
             }
 
-            // Register Cmd+Shift+Space to toggle the overlay
+            // Toggle the contextual widget on Windows with Ctrl+Shift+Space.
+            #[cfg(target_os = "windows")]
             {
                 use tauri_plugin_global_shortcut::{
                     Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState,
                 };
-                let sc = Shortcut::new(Some(Modifiers::META | Modifiers::SHIFT), Code::Space);
-                if let Err(e) = app.global_shortcut().on_shortcut(sc, |_app, _sc, ev| {
-                    if ev.state == ShortcutState::Pressed {
-                        #[cfg(target_os = "macos")]
-                        unsafe {
-                            native_overlay::toggle();
-                        }
-                    }
-                }) {
-                    eprintln!("Warning: could not register Cmd+Shift+Space: {e}");
+                let shortcut =
+                    Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Space);
+                if let Err(error) =
+                    app.global_shortcut()
+                        .on_shortcut(shortcut, |app, _shortcut, event| {
+                            if event.state == ShortcutState::Pressed {
+                                toggle_windows_widget(app);
+                            }
+                        })
+                {
+                    eprintln!("Warning: could not register Ctrl+Shift+Space: {error}");
+                }
+            }
+
+            // Keep the existing native macOS overlay shortcut.
+            #[cfg(target_os = "macos")]
+            {
+                use tauri_plugin_global_shortcut::{
+                    Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState,
+                };
+                let shortcut = Shortcut::new(Some(Modifiers::META | Modifiers::SHIFT), Code::Space);
+                if let Err(error) =
+                    app.global_shortcut()
+                        .on_shortcut(shortcut, |_app, _shortcut, event| {
+                            if event.state == ShortcutState::Pressed {
+                                unsafe { native_overlay::toggle() };
+                            }
+                        })
+                {
+                    eprintln!("Warning: could not register Cmd+Shift+Space: {error}");
                 }
             }
 
@@ -3493,13 +4113,20 @@ pub fn run() {
             get_inference_source,
             set_inference_source,
             toggle_overlay,
+            show_overlay,
+            refresh_overlay_idle,
+            report_observed_event,
+            get_proactive_notification_preferences,
+            set_proactive_notification_preferences,
+            submit_notification_feedback,
             hide_overlay,
             get_overlay_conversation,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building OpenJarvis Desktop")
+        .expect("error while building Jarvis AI Desktop")
         .run(move |_app, event| {
             if let tauri::RunEvent::ExitRequested { .. } = event {
+                stop_windows_event_monitor(&exit_event_monitor);
                 let b = backend.clone();
                 tauri::async_runtime::spawn(async move {
                     b.lock().await.stop_all().await;
@@ -3515,21 +4142,54 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::{
-        boot_plan, default_local_model, discard_pending_inference_setup_at,
+        boot_plan, default_local_model, discard_pending_inference_setup_at, encode_query_component,
         format_extension_import_failure, format_missing_rust_toolchain, format_port_unavailable,
         format_uv_sync_failure, format_uv_sync_spawn_error, managed_cloud_key_names,
         matching_installed_model, model_names_match, normalize_host,
-        parse_configured_inference_config, parse_ollama_model_names,
+        parse_configured_inference_config, parse_event_priority, parse_ollama_model_names,
         persist_confirmed_inference_config_at, preferred_installed_model,
         project_root_near_executable, reload_cloud_keys_for_owned_backend_at,
-        should_persist_resolved_model, spawn_owned_child, stage_pending_inference_config_at,
-        startup_installed_model, upsert_engine_host, uv_sync_stderr_tail, BackendManager,
-        InferenceConfig, InferenceCredentialStore, PendingInferenceRollback, SetupStatus,
-        SourceKind, DESKTOP_UV_SYNC_COMMAND, PENDING_INFERENCE_API_KEY,
+        should_persist_resolved_model, should_start_hidden, spawn_owned_child,
+        stage_pending_inference_config_at, startup_installed_model, upsert_engine_host,
+        uv_sync_stderr_tail, BackendManager, InferenceConfig, InferenceCredentialStore,
+        PendingInferenceRollback, SetupStatus, SourceKind, DESKTOP_UV_SYNC_COMMAND,
+        PENDING_INFERENCE_API_KEY,
     };
     use std::collections::HashMap;
     use std::path::Path;
     use std::sync::Mutex as StdMutex;
+
+    #[test]
+    fn notification_priority_aliases_are_normalized() {
+        assert_eq!(
+            parse_event_priority("info"),
+            Some(jarvis_desktop_core::EventPriority::Informational)
+        );
+        assert_eq!(
+            parse_event_priority(" WARNING "),
+            Some(jarvis_desktop_core::EventPriority::Important)
+        );
+        assert_eq!(
+            parse_event_priority("error"),
+            Some(jarvis_desktop_core::EventPriority::Critical)
+        );
+        assert_eq!(parse_event_priority("unknown"), None);
+    }
+
+    #[test]
+    fn widget_notice_query_encoding_is_safe_for_unicode_and_punctuation() {
+        let encoded = encode_query_component(r#"{"summary":"Falha: disco 90%"}"#);
+        assert!(encoded.contains("%7B"));
+        assert!(encoded.contains("%3A"));
+        assert!(encoded.contains("%25"));
+        assert!(!encoded.contains(' '));
+    }
+
+    #[test]
+    fn autostart_hidden_flag_is_detected_without_hiding_manual_launches() {
+        assert!(should_start_hidden(["jarvis-ai", "--hidden"]));
+        assert!(!should_start_hidden(["jarvis-ai"]));
+    }
 
     #[test]
     fn atlas_cloud_key_is_loaded_with_managed_desktop_keys() {
@@ -3940,6 +4600,32 @@ mod tests {
         };
         let plan = boot_plan(&cfg, 16.0);
         assert_eq!(plan.model_to_pull.as_deref(), Some("qwen3.5:9b"));
+    }
+
+    #[test]
+    fn boot_plan_nim_uses_cloud_host_without_launching_ollama() {
+        let cfg = InferenceConfig {
+            kind: SourceKind::Custom,
+            confirmed: true,
+            model: Some("nvidia/model-id".into()),
+            host: Some("https://integrate.api.nvidia.com".into()),
+            engine: Some("nim".into()),
+        };
+        let plan = boot_plan(&cfg, 16.0);
+        assert!(!plan.launch_ollama);
+        assert!(plan.model_to_pull.is_none());
+        assert_eq!(
+            plan.engine_host,
+            Some((
+                "nim".to_string(),
+                "https://integrate.api.nvidia.com".to_string()
+            ))
+        );
+        assert!(plan.serve_args.windows(2).any(|w| w == ["--engine", "nim"]));
+        assert!(plan
+            .serve_args
+            .windows(2)
+            .any(|w| w == ["--model", "nvidia/model-id"]));
     }
 
     #[test]

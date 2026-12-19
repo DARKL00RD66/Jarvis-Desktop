@@ -486,6 +486,9 @@ def _engine_key_for_model(engine: Any, model: str) -> str | None:
         if isinstance(current, GuardrailsEngine):
             current = current._engine
             continue
+        if getattr(current, "engine_id", None) == "adaptive_failover":
+            current = getattr(current, "_inner", None)
+            continue
         engine_id = getattr(current, "engine_id", None)
         return engine_id if isinstance(engine_id, str) else None
     return None
@@ -512,6 +515,8 @@ def _local_engine_advertises(
             current = current._inner
         elif isinstance(current, GuardrailsEngine):
             current = current._engine
+        elif getattr(current, "engine_id", None) == "adaptive_failover":
+            current = getattr(current, "_inner", None)
         elif isinstance(current, MultiEngine):
             key = current.engine_key_for(model)
             current = next((eng for k, eng in current._engines if k == key), None)
@@ -1376,42 +1381,89 @@ async def reload_cloud_engine(request: Request):
                             val = val[1:-1]
                     os.environ[k.strip()] = val
 
-    # Try to build a fresh CloudEngine.
+    # Refresh hosted engines independently. NVIDIA NIM has its own engine
+    # and remains usable even when no OpenAI-compatible CloudEngine key exists.
+    from openjarvis.engine.multi import MultiEngine
+
+    replacements: list[tuple[str, Any]] = []
+    errors: list[str] = []
+
     try:
         from openjarvis.engine.cloud import CloudEngine
-        from openjarvis.engine.multi import MultiEngine
 
         cloud = CloudEngine()
-        if not cloud.health():
-            return {
-                "status": "no_cloud",
-                "message": "No cloud models available (check API keys)",
-            }
+        if cloud.health():
+            replacements.append(("cloud", cloud))
+        else:
+            cloud.close()
     except Exception as exc:
-        return {"status": "error", "message": str(exc)}
+        errors.append(f"Cloud engine: {exc}")
 
-    # Locate the innermost engine, working through InstrumentedEngine layers.
+    if os.environ.get("NIM_API_KEY"):
+        try:
+            from openjarvis.core.config import load_config
+            from openjarvis.engine.nim import NIMEngine
+
+            nim = NIMEngine(
+                host=os.environ.get("NIM_HOST") or load_config().engine.nim.host or None
+            )
+            if nim.health():
+                replacements.append(("nim", nim))
+            else:
+                nim.close()
+                errors.append("NVIDIA NIM did not pass its health check")
+        except Exception as exc:
+            errors.append(f"NVIDIA NIM: {exc}")
+
+    # Locate the MultiEngine beneath optional telemetry/security/failover layers.
+    # Wrappers use different inner-engine attributes: GuardrailsEngine uses
+    # "_engine" while failover/telemetry wrappers commonly use "_inner".
+    # Preserve the entire wrapper chain when replacing a leaf.
     outer = request.app.state.engine
-    inner = getattr(outer, "_inner", outer)
+    probe = outer
+    wrapper_chain: list[tuple[Any, str]] = []
+    visited: set[int] = set()
+    while probe is not None and id(probe) not in visited:
+        visited.add(id(probe))
+        if isinstance(probe, MultiEngine):
+            break
+        for attribute in ("_inner", "_engine"):
+            child = getattr(probe, attribute, None)
+            if child is not None and child is not probe:
+                wrapper_chain.append((probe, attribute))
+                probe = child
+                break
+        else:
+            break
 
-    if isinstance(inner, MultiEngine):
-        # Replace or insert the cloud entry in the existing MultiEngine.
-        new_engines = [(k, e) for k, e in inner._engines if k != "cloud"]
-        new_engines.append(("cloud", cloud))
-        inner._engines = new_engines
-        inner._refresh_map()
+    if isinstance(probe, MultiEngine):
+        probe._engines = [
+            (key, engine)
+            for key, engine in probe._engines
+            if key not in {"cloud", "nim"}
+        ] + replacements
+        probe._refresh_map()
     else:
-        # Wrap the existing engine (which may be security-wrapped) with a new
-        # MultiEngine that includes the cloud engine.
-        engine_name = getattr(request.app.state, "engine_name", "local")
-        new_multi = MultiEngine([(engine_name, inner), ("cloud", cloud)])
-        if hasattr(outer, "_inner"):
-            outer._inner = new_multi
+        # Insert a new MultiEngine inside the innermost wrapper so newly
+        # initialized providers remain subject to the existing security policy.
+        new_multi = MultiEngine(
+            [(getattr(request.app.state, "engine_name", "local"), probe)]
+            + replacements
+        )
+        if wrapper_chain:
+            parent, attribute = wrapper_chain[-1]
+            setattr(parent, attribute, new_multi)
         else:
             request.app.state.engine = new_multi
-        request.app.state.engine_name = "multi"
+            request.app.state.engine_name = "multi"
 
-    return {"status": "ok", "message": "Cloud engine reloaded"}
+    if errors:
+        return {
+            "status": "partial",
+            "message": "Inference engines refreshed with warnings",
+            "warnings": errors,
+        }
+    return {"status": "ok", "message": "Inference engines reloaded"}
 
 
 @router.get("/v1/savings")

@@ -113,12 +113,12 @@ def _configured_endpoint_is_local(key: str, config: Any) -> bool:
 
     cls = EngineRegistry.get(key)
     host_attr = _HOST_MAP.get(key)
-    host = getattr(config.engine, host_attr, None) if host_attr else None
+    prefix = getattr(cls, "engine_id", key).upper().replace("-", "_")
+    host = os.environ.get(f"{prefix}_HOST")
+    if not host and host_attr:
+        host = getattr(config.engine, host_attr, None)
     if not host:
-        prefix = getattr(cls, "engine_id", key).upper().replace("-", "_")
-        host = os.environ.get(f"{prefix}_HOST") or getattr(
-            cls, "_default_host", getattr(cls, "_DEFAULT_HOST", None)
-        )
+        host = getattr(cls, "_default_host", getattr(cls, "_DEFAULT_HOST", None))
     if host is not None:
         return endpoint_is_loopback(host)
     return not bool(getattr(cls, "is_cloud", True))

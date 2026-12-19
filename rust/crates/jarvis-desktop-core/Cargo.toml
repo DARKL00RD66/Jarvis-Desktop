@@ -1,0 +1,11 @@
+[package]
+name = "jarvis-desktop-core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+description = "Lightweight policy and state core for Jarvis AI desktop companion"
+license = "Apache-2.0"
+
+[lib]
+name = "jarvis_desktop_core"
+path = "src/lib.rs"

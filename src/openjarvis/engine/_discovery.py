@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Tuple
 
@@ -14,6 +15,7 @@ logger = logging.getLogger(__name__)
 
 # Map registry keys to config host attribute (None = no host arg)
 _HOST_MAP: Dict[str, str | None] = {
+    "nim": "nim_host",
     "ollama": "ollama_host",
     "vllm": "vllm_host",
     "llamacpp": "llamacpp_host",
@@ -35,6 +37,18 @@ _HOST_MAP: Dict[str, str | None] = {
 
 def _make_engine(key: str, config: JarvisConfig) -> InferenceEngine:
     """Instantiate a registered engine with the appropriate config host."""
+    if key == "nim" and not EngineRegistry.contains("nim"):
+        # Registry resets are used by tests and some embedded runtimes. Python
+        # caches imported modules, so the registration decorator may not run
+        # again after such a reset.
+        from openjarvis.engine.nim import NIMEngine
+
+        try:
+            EngineRegistry.register_value("nim", NIMEngine)
+        except ValueError:
+            # Another discovery call may have restored the entry concurrently.
+            pass
+
     cls = EngineRegistry.get(key)
 
     # LiteLLM cannot enumerate every model supported by every provider.  Its
@@ -65,7 +79,8 @@ def _make_engine(key: str, config: JarvisConfig) -> InferenceEngine:
 
     host_attr = _HOST_MAP.get(key)
     if host_attr is not None:
-        host = getattr(config.engine, host_attr, None)
+        host = os.environ.get("NIM_HOST") if key == "nim" else None
+        host = host or getattr(config.engine, host_attr, None)
         if host:
             return cls(host=host)
     return cls()

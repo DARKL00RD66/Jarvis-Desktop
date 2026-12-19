@@ -172,6 +172,18 @@ def test_delete_rejects_unknown_key(cred_path):
         delete_credential("web_search", "BOGUS_KEY", path=cred_path)
 
 
+def test_nvidia_nim_key_can_be_saved_and_restored(cred_path, monkeypatch):
+    monkeypatch.delenv("NIM_API_KEY", raising=False)
+
+    save_credential("nvidia_nim", "NIM_API_KEY", "nvapi-test-key", path=cred_path)
+
+    assert load_credentials(path=cred_path)["nvidia_nim"]["NIM_API_KEY"] == (
+        "nvapi-test-key"
+    )
+    assert os.environ["NIM_API_KEY"] == "nvapi-test-key"
+    assert get_credential_status("nvidia_nim")["NIM_API_KEY"] is True
+
+
 class TestOptionalCredentials:
     """web_search runs keyless, so its keys are upgrades, not prerequisites."""
 

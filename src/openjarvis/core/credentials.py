@@ -33,6 +33,7 @@ def _default_path() -> Path:
 
 
 TOOL_CREDENTIALS: dict[str, list[str]] = {
+    "nvidia_nim": ["NIM_API_KEY"],
     "web_search": [
         "TAVILY_API_KEY",
         "YOUDOTCOM_API_KEY",

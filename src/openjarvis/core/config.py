@@ -365,6 +365,13 @@ def estimated_download_gb(parameter_count_b: float) -> float:
 
 
 @dataclass(slots=True)
+class NIMEngineConfig:
+    """Per-engine config for NVIDIA-hosted or self-hosted NIM."""
+
+    host: str = "https://integrate.api.nvidia.com"
+
+
+@dataclass(slots=True)
 class OllamaEngineConfig:
     """Per-engine config for Ollama."""
 
@@ -478,6 +485,7 @@ class EngineConfig:
     """Inference engine settings with nested per-engine configs."""
 
     default: str = "ollama"
+    nim: NIMEngineConfig = field(default_factory=NIMEngineConfig)
     ollama: OllamaEngineConfig = field(default_factory=OllamaEngineConfig)
     vllm: VLLMEngineConfig = field(default_factory=VLLMEngineConfig)
     sglang: SGLangEngineConfig = field(default_factory=SGLangEngineConfig)
@@ -493,6 +501,15 @@ class EngineConfig:
     lemonade: LemonadeEngineConfig = field(default_factory=LemonadeEngineConfig)
 
     # Backward-compat properties for old flat attribute names
+    @property
+    def nim_host(self) -> str:
+        """NVIDIA NIM host used by engine discovery."""
+        return self.nim.host
+
+    @nim_host.setter
+    def nim_host(self, value: str) -> None:
+        self.nim.host = value
+
     @property
     def ollama_host(self) -> str:
         """Deprecated: use ``engine.ollama.host``."""
@@ -613,6 +630,13 @@ class IntelligenceConfig:
     model_long: str = ""
     model_code: str = ""
     fallback_model: str = ""
+    # Ordered NVIDIA NIM model IDs. Add only endpoints explicitly marked Free
+    # in NVIDIA Build unless paid inference has been separately approved.
+    quick_fallback_models: List[str] = field(default_factory=list)
+    quality_fallback_models: List[str] = field(default_factory=list)
+    quality_fallback_to_quick: bool = True
+    fallback_max_attempts: int = 3
+    adaptive_routing_enabled: bool = True
     model_path: str = ""  # Local weights (HF repo, GGUF file, etc.)
     checkpoint_path: str = ""  # Checkpoint/adapter path
     quantization: str = "none"  # none, fp8, int8, int4, gguf_q4, gguf_q8
@@ -2296,6 +2320,10 @@ def generate_default_toml(
 [engine]
 default = "{engine}"
 
+# NVIDIA NIM API. The API key belongs in the secure credential store.
+[engine.nim]
+host = "https://integrate.api.nvidia.com"
+
 [engine.ollama]
 host = "http://localhost:11434"
 
@@ -2331,6 +2359,13 @@ host = "http://localhost:8080"
 [intelligence]
 default_model = "{model}"{model_comment}
 fallback_model = ""
+# Ordered model IDs from NVIDIA Build. Use only models marked Free Endpoint
+# unless paid inference has been explicitly approved.
+# quick_fallback_models = ["nvidia/model-fast"]
+# quality_fallback_models = ["nvidia/model-quality"]
+# quality_fallback_to_quick = true
+# fallback_max_attempts = 3
+# adaptive_routing_enabled = true
 # model_path = ""              # Local weights (HF repo, GGUF file, etc.)
 # checkpoint_path = ""         # Checkpoint/adapter path
 # quantization = "none"        # none, fp8, int8, int4, gguf_q4, gguf_q8

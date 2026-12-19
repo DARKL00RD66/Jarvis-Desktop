@@ -10,6 +10,7 @@ import {
 import { useAppStore } from '../lib/store';
 import { isEmbedOnlyModel } from '../lib/model-capabilities';
 import { InferenceRecoveryButton, InferenceSourceSetup } from './InferenceSourceSetup';
+import { enableAutostartOnFirstRun } from '../lib/autostart';
 
 const STEPS = [
   { key: 'ollama_ready', label: 'Inference Engine', icon: Cpu, detail: 'Starting Ollama...' },
@@ -90,6 +91,13 @@ export function SetupScreen({ onReady }: { onReady: () => void }) {
     setStatusChecked(true);
     if (s?.phase === 'ready' && !handedOffRef.current) {
       handedOffRef.current = true;
+      // The product preference is to remain available in the tray after sign-in.
+      // Run this once only; a later explicit Settings choice is always respected.
+      try {
+        await enableAutostartOnFirstRun();
+      } catch (error) {
+        console.warn('Jarvis AI could not enable automatic startup:', error);
+      }
       // Pre-select a model BEFORE handing off so the chat is usable on
       // first send. Without this, the main app's post-mount fetch can
       // lose a race to a fast first message and Ollama 400s.
@@ -174,7 +182,7 @@ export function SetupScreen({ onReady }: { onReady: () => void }) {
             <Cpu size={32} />
           </div>
           <h1 className="text-2xl font-bold mb-1" style={{ color: 'var(--color-text)' }}>
-            OpenJarvis
+            Jarvis AI
           </h1>
           <p className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>
             {!statusChecked

@@ -1264,3 +1264,102 @@ export async function setInferenceSource(
 export const stageInferenceSource = (
   src: InferenceSource & { apiKey?: string },
 ): Promise<void> => setInferenceSource(src, { pending: true });
+
+
+// ---------------------------------------------------------------------------
+// Task-aware NVIDIA model fallback settings
+// ---------------------------------------------------------------------------
+
+export interface ModelRoutingSettings {
+  adaptive_routing_enabled: boolean;
+  quick_fallback_models: string[];
+  quality_fallback_models: string[];
+  quality_fallback_to_quick: boolean;
+  fallback_max_attempts: number;
+}
+
+export interface ModelRoutingUpdate {
+  quick_fallback_models: string[];
+  quality_fallback_models: string[];
+  quality_fallback_to_quick: boolean;
+  fallback_max_attempts: number;
+  free_endpoint_confirmed: boolean;
+}
+
+export async function getModelRoutingSettings(): Promise<ModelRoutingSettings> {
+  const response = await apiFetch('/api/model-routing');
+  if (!response.ok) {
+    throw new Error(`Could not load model fallback settings (HTTP ${response.status}).`);
+  }
+  return response.json();
+}
+
+export async function updateModelRoutingSettings(
+  settings: ModelRoutingUpdate,
+): Promise<ModelRoutingSettings> {
+  const response = await apiFetch('/api/model-routing', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(settings),
+  });
+  if (!response.ok) {
+    let detail = `Could not save model fallback settings (HTTP ${response.status}).`;
+    try {
+      const data = await response.json();
+      if (data?.detail) detail = String(data.detail);
+    } catch {}
+    throw new Error(detail);
+  }
+  return response.json();
+}
+
+
+// ---------------------------------------------------------------------------
+// Proactive notification preferences (native desktop settings)
+// ---------------------------------------------------------------------------
+
+export interface ProactiveNotificationPreferences {
+  enabled: boolean;
+  confidenceThreshold: number;
+}
+
+export async function getProactiveNotificationPreferences(): Promise<ProactiveNotificationPreferences> {
+  if (!isTauri()) {
+    return { enabled: false, confidenceThreshold: 70 };
+  }
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<ProactiveNotificationPreferences>('get_proactive_notification_preferences');
+}
+
+export async function setProactiveNotificationPreferences(
+  preferences: ProactiveNotificationPreferences,
+): Promise<ProactiveNotificationPreferences> {
+  if (!isTauri()) {
+    throw new Error('Proactive notification settings are available in the desktop app only.');
+  }
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<ProactiveNotificationPreferences>(
+    'set_proactive_notification_preferences',
+    {
+      enabled: preferences.enabled,
+      confidenceThreshold: preferences.confidenceThreshold,
+    },
+  );
+}
+
+
+export type ProactiveNotificationFeedback =
+  | 'useful'
+  | 'unnecessary'
+  | 'too_frequent'
+  | 'should_have_been_reported';
+
+export async function submitNotificationFeedback(
+  feedback: ProactiveNotificationFeedback,
+): Promise<number> {
+  if (!isTauri()) {
+    throw new Error('Notification feedback is available in the desktop app only.');
+  }
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<number>('submit_notification_feedback', { feedback });
+}

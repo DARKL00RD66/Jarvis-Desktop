@@ -375,6 +375,18 @@ def serve(
         )
         sys.exit(1)
 
+    # Fallback is limited to model IDs explicitly entered in the NVIDIA NIM
+    # fallback lists. It never discovers or silently selects a paid endpoint.
+    routing_cfg = config.intelligence
+    if routing_cfg.adaptive_routing_enabled:
+        from openjarvis.engine.adaptive_failover import AdaptiveFailoverEngine
+
+        engine = AdaptiveFailoverEngine(
+            engine,
+            routing_cfg,
+            primary_model=model_name,
+        )
+
     # Set up the memory backend before resolving agent and channel tools so
     # storage/retrieval tools receive a live backend. ``context_from_memory``
     # controls only prompt-context injection, so disabling it must not leave
