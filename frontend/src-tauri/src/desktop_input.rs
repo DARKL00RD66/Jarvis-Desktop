@@ -51,7 +51,11 @@ pub fn click_pointer(x: i32, y: i32, confirmed: bool, action: &ActionLease) -> R
             r#type: INPUT_TYPE(0),
             Anonymous: INPUT_0 {
                 mi: MOUSEINPUT {
-                    dx: 0, dy: 0, mouseData: 0, dwFlags: MOUSEEVENTF_LEFTDOWN, time: 0,
+                    dx: 0,
+                    dy: 0,
+                    mouseData: 0,
+                    dwFlags: MOUSEEVENTF_LEFTDOWN,
+                    time: 0,
                     dwExtraInfo: 0,
                 },
             },
@@ -60,7 +64,11 @@ pub fn click_pointer(x: i32, y: i32, confirmed: bool, action: &ActionLease) -> R
             r#type: INPUT_TYPE(0),
             Anonymous: INPUT_0 {
                 mi: MOUSEINPUT {
-                    dx: 0, dy: 0, mouseData: 0, dwFlags: MOUSEEVENTF_LEFTUP, time: 0,
+                    dx: 0,
+                    dy: 0,
+                    mouseData: 0,
+                    dwFlags: MOUSEEVENTF_LEFTUP,
+                    time: 0,
                     dwExtraInfo: 0,
                 },
             },
@@ -76,7 +84,9 @@ pub fn click_pointer(x: i32, y: i32, confirmed: bool, action: &ActionLease) -> R
 pub fn type_text(text: &str, confirmed: bool, action: &ActionLease) -> Result<(), String> {
     require_confirmation(confirmed)?;
     if text.is_empty() || text.chars().count() > MAX_TEXT_CHARS {
-        return Err(format!("Text must contain between 1 and {MAX_TEXT_CHARS} characters."));
+        return Err(format!(
+            "Text must contain between 1 and {MAX_TEXT_CHARS} characters."
+        ));
     }
     if text.chars().any(char::is_control) {
         return Err("Text input cannot contain control characters, newlines, or tabs.".into());
@@ -89,7 +99,9 @@ pub fn type_text(text: &str, confirmed: bool, action: &ActionLease) -> Result<()
     for batch in units.chunks(TEXT_BATCH_UNITS) {
         action.ensure_active()?;
         if unsafe { GetForegroundWindow() } != target {
-            return Err("The foreground window changed; remaining text input was cancelled.".into());
+            return Err(
+                "The foreground window changed; remaining text input was cancelled.".into(),
+            );
         }
         let mut inputs = Vec::with_capacity(batch.len() * 2);
         for unit in batch {
@@ -98,7 +110,10 @@ pub fn type_text(text: &str, confirmed: bool, action: &ActionLease) -> Result<()
                 Anonymous: INPUT_0 {
                     ki: KEYBDINPUT {
                         wVk: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY(0),
-                        wScan: *unit, dwFlags: KEYEVENTF_UNICODE, time: 0, dwExtraInfo: 0,
+                        wScan: *unit,
+                        dwFlags: KEYEVENTF_UNICODE,
+                        time: 0,
+                        dwExtraInfo: 0,
                     },
                 },
             });
@@ -107,7 +122,9 @@ pub fn type_text(text: &str, confirmed: bool, action: &ActionLease) -> Result<()
                 Anonymous: INPUT_0 {
                     ki: KEYBDINPUT {
                         wVk: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY(0),
-                        wScan: *unit, dwFlags: KEYEVENTF_UNICODE | KEYEVENTF_KEYUP, time: 0,
+                        wScan: *unit,
+                        dwFlags: KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
+                        time: 0,
                         dwExtraInfo: 0,
                     },
                 },
