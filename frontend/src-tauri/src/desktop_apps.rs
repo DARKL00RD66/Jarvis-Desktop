@@ -101,10 +101,7 @@ mod tests {
 
     #[test]
     fn accepts_simple_application_names_and_adds_exe() {
-        assert_eq!(
-            normalize_executable_name("notepad").unwrap(),
-            "notepad.exe"
-        );
+        assert_eq!(normalize_executable_name("notepad").unwrap(), "notepad.exe");
         assert_eq!(
             normalize_executable_name("Code-Insiders.exe").unwrap(),
             "Code-Insiders.exe"
