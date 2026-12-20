@@ -1386,7 +1386,6 @@ def test_native_desktop_workflow_uses_results_between_model_turns():
     )
 
 
-
 def test_native_desktop_workflow_targets_two_applications_in_one_task():
     executed = []
     window_list_calls = 0
@@ -1441,9 +1440,7 @@ def test_native_desktop_workflow_targets_two_applications_in_one_task():
             }
 
     def tool_turn(call_id, operation, parameters):
-        arguments = json.dumps(
-            {"operation": operation, "parameters": parameters}
-        )
+        arguments = json.dumps({"operation": operation, "parameters": parameters})
         return {
             "content": "",
             "tool_calls": [
@@ -1508,9 +1505,7 @@ def test_native_desktop_workflow_targets_two_applications_in_one_task():
     session = FakeDesktopSession()
     token = set_current_desktop_action_session(session)
     try:
-        result = agent.run(
-            "Open Notepad, draft a note, then enter 42 in Calculator."
-        )
+        result = agent.run("Open Notepad, draft a note, then enter 42 in Calculator.")
     finally:
         reset_current_desktop_action_session(token)
 
@@ -1535,8 +1530,7 @@ def test_native_desktop_workflow_targets_two_applications_in_one_task():
     assert executed[1][2]["requires_confirmation"] is False
     assert executed[5][2]["requires_confirmation"] is False
     assert all(
-        executed[index][2]["requires_confirmation"]
-        for index in (0, 2, 3, 4, 6, 7)
+        executed[index][2]["requires_confirmation"] for index in (0, 2, 3, 4, 6, 7)
     )
 
     notepad_selection_turn = observed_turn_messages[2]
@@ -1546,7 +1540,8 @@ def test_native_desktop_workflow_targets_two_applications_in_one_task():
         for message in notepad_selection_turn
     )
     assert any(
-        message.role == Role.TOOL and "Calculator" in message.content
+        message.role == Role.TOOL
+        and "Calculator" in message.content
         and "628" in message.content
         for message in calculator_selection_turn
     )
