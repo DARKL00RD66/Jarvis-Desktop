@@ -249,11 +249,11 @@ export async function handleDesktopActionRequest(
       finalReason = `${reason} Native stop could not be confirmed: ${detail}`;
     }
     await submitResult(request, {
-      approved: false,
+      approved,
       success: false,
       error: finalReason,
     });
-    return { approved: false, success: false, error: finalReason };
+    return { approved, success: false, error: finalReason };
   };
 
   try {
