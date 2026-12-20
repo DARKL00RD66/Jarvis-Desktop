@@ -1408,6 +1408,14 @@ export async function getForegroundDesktopWindow(): Promise<DesktopWindowInfo | 
   return invoke<DesktopWindowInfo | null>('get_foreground_desktop_window');
 }
 
+/** Switch to a visible window in the current Windows desktop session. */
+export async function activateDesktopWindow(windowHandle: number): Promise<void> {
+  if (!isTauri()) throw new Error('Desktop control is available in the desktop app only.');
+  if (!Number.isSafeInteger(windowHandle)) throw new Error('Invalid desktop window handle.');
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('activate_desktop_window', { windowHandle });
+}
+
 // ---------------------------------------------------------------------------
 // On-demand Windows UI Automation inspection (read-only)
 // ---------------------------------------------------------------------------

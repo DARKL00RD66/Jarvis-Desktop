@@ -7,7 +7,8 @@ use serde::Serialize;
 use windows::core::BOOL;
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetForegroundWindow, GetWindowTextLengthW, GetWindowTextW, IsWindowVisible,
+    EnumWindows, GetForegroundWindow, GetWindowTextLengthW, GetWindowTextW, IsIconic, IsWindow,
+    IsWindowVisible, SetForegroundWindow, ShowWindow, SW_RESTORE,
 };
 
 #[derive(Debug, Clone, Serialize)]
@@ -84,4 +85,30 @@ pub fn foreground_window() -> Result<Option<DesktopWindow>, String> {
         title: String::from_utf16_lossy(&title[..copied as usize]),
         is_foreground: true,
     }))
+}
+
+
+/// Restore and activate a visible top-level window in the current desktop session.
+pub fn activate_window(
+    handle: isize,
+    action: &crate::desktop_control::ActionLease,
+) -> Result<(), String> {
+    action.ensure_active()?;
+    let hwnd = HWND(handle as *mut std::ffi::c_void);
+    unsafe {
+        if !IsWindow(hwnd).as_bool() {
+            return Err("The selected window no longer exists. Refresh the window list.".into());
+        }
+        if !IsWindowVisible(hwnd).as_bool() {
+            return Err("The selected window is no longer visible.".into());
+        }
+        if IsIconic(hwnd).as_bool() {
+            ShowWindow(hwnd, SW_RESTORE);
+        }
+        action.ensure_active()?;
+        if !SetForegroundWindow(hwnd).as_bool() {
+            return Err("Windows refused to activate this window. Try selecting it manually first.".into());
+        }
+    }
+    Ok(())
 }

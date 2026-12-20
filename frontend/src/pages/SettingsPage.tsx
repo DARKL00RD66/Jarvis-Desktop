@@ -39,6 +39,7 @@ import {
   stopDesktopControl,
   invokeDesktopButton,
   getDesktopWindows,
+  activateDesktopWindow,
   inspectDesktopWindow,
   type DesktopWindowInfo,
   type DesktopElementInfo,
@@ -261,6 +262,8 @@ function DesktopInspectionSection() {
   const [focusMessage, setFocusMessage] = useState('');
   const [invokeBusy, setInvokeBusy] = useState<number | null>(null);
   const [invokeMessage, setInvokeMessage] = useState('');
+  const [activateBusy, setActivateBusy] = useState<number | null>(null);
+  const [activateMessage, setActivateMessage] = useState('');
   const [controlActive, setControlActive] = useState(false);
   const [controlBusy, setControlBusy] = useState(false);
 
@@ -370,22 +373,37 @@ function DesktopInspectionSection() {
       {windows.length > 0 && (
         <div className="grid gap-1 mb-3">
           {windows.map((item) => (
-            <button
-              type="button"
-              key={item.handle}
-              onClick={() => { setSelected(item); setElements([]); }}
-              className="w-full text-left px-3 py-2 rounded-lg text-xs"
+            <div key={item.handle} className="flex items-center gap-2 px-2 py-1 rounded-lg"
               style={{
                 background: selected?.handle === item.handle ? 'var(--color-bg-tertiary)' : 'transparent',
                 border: selected?.handle === item.handle ? '1px solid var(--color-accent)' : '1px solid var(--color-border-subtle)',
-                color: 'var(--color-text)',
-              }}
-            >
-              <span className="block truncate">{item.title || '(Untitled window)'}</span>
-              {item.is_foreground && (
-                <span className="text-[10px]" style={{ color: 'var(--color-success)' }}>Foreground window</span>
-              )}
-            </button>
+              }}>
+              <button type="button" onClick={() => { setSelected(item); setElements([]); }}
+                className="min-w-0 flex-1 text-left py-1 text-xs" style={{ color: 'var(--color-text)' }}>
+                <span className="block truncate">{item.title || '(Untitled window)'}</span>
+                {item.is_foreground && (
+                  <span className="text-[10px]" style={{ color: 'var(--color-success)' }}>Foreground window</span>
+                )}
+              </button>
+              <button type="button" disabled={!controlActive || item.is_foreground || activateBusy !== null}
+                onClick={() => {
+                  const title = item.title || '(Untitled window)';
+                  if (!window.confirm('Switch the shared desktop to “' + title + '”?')) return;
+                  setActivateBusy(item.handle); setActivateMessage('');
+                  void activateDesktopWindow(item.handle)
+                    .then(() => {
+                      setActivateMessage('Switched to ' + title + '.');
+                      setWindows((current) => current.map((entry) => ({ ...entry, is_foreground: entry.handle === item.handle })));
+                      setSelected(item);
+                    })
+                    .catch((reason) => setActivateMessage(reason instanceof Error ? reason.message : String(reason)))
+                    .finally(() => setActivateBusy(null));
+                }}
+                className="shrink-0 px-2 py-1 rounded text-[11px] disabled:opacity-40"
+                style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)' }}>
+                {activateBusy === item.handle ? 'Switching…' : 'Switch'}
+              </button>
+            </div>
           ))}
         </div>
       )}
@@ -443,6 +461,7 @@ function DesktopInspectionSection() {
           })}
         </div>
       )}
+      {activateMessage && <p role="status" className="text-xs mt-2" style={{ color: 'var(--color-text-secondary)' }}>{activateMessage}</p>}
       {focusMessage && <p role="status" className="text-xs mt-2" style={{ color: 'var(--color-text-secondary)' }}>{focusMessage}</p>}
       {invokeMessage && <p role="status" className="text-xs mt-2" style={{ color: 'var(--color-text-secondary)' }}>{invokeMessage}</p>}
       {loaded && windows.length === 0 && !error && (

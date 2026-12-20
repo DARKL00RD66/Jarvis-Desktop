@@ -4257,6 +4257,33 @@ fn get_foreground_desktop_window() -> Result<Option<serde_json::Value>, String> 
 
 #[cfg(target_os = "windows")]
 #[tauri::command]
+async fn activate_desktop_window(
+    app: tauri::AppHandle,
+    window_handle: isize,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let action = desktop_control::begin_action("Switching desktop window")?;
+        let _ = emit_desktop_control_status(&app);
+        let result = desktop_windows::activate_window(window_handle, &action);
+        drop(action);
+        let _ = emit_desktop_control_status(&app);
+        result
+    })
+    .await
+    .map_err(|error| format!("Desktop action worker failed: {error}"))?
+}
+
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+fn activate_desktop_window(
+    _app: tauri::AppHandle,
+    _window_handle: isize,
+) -> Result<(), String> {
+    Err("Desktop control is available on Windows only.".into())
+}
+
+#[cfg(target_os = "windows")]
+#[tauri::command]
 fn inspect_desktop_window(
     window_handle: isize,
 ) -> Result<Vec<desktop_automation::DesktopElement>, String> {
@@ -4709,6 +4736,7 @@ pub fn run() {
             stop_desktop_control,
             get_desktop_windows,
             get_foreground_desktop_window,
+            activate_desktop_window,
             inspect_desktop_window,
             focus_desktop_element,
             invoke_desktop_button,
