@@ -23,8 +23,10 @@ fn validate_input_path(raw: &str) -> Result<PathBuf, String> {
     if value.is_empty() || value.len() > 32_767 {
         return Err("Enter a valid local Windows path.".into());
     }
-    if value.starts_with("\\\\") || value.starts_with("//")
-        || value.starts_with("\\\\?\\") || value.starts_with("\\\\.\\")
+    if value.starts_with("\\\\")
+        || value.starts_with("//")
+        || value.starts_with("\\\\?\\")
+        || value.starts_with("\\\\.\\")
     {
         return Err("Network, device and extended namespace paths are not allowed.".into());
     }
@@ -32,7 +34,10 @@ fn validate_input_path(raw: &str) -> Result<PathBuf, String> {
     if !path.is_absolute() {
         return Err("Use an absolute local path.".into());
     }
-    if path.components().any(|part| matches!(part, Component::ParentDir)) {
+    if path
+        .components()
+        .any(|part| matches!(part, Component::ParentDir))
+    {
         return Err("Parent-directory traversal is not allowed.".into());
     }
     Ok(path)
@@ -49,7 +54,9 @@ fn existing_path(raw: &str) -> Result<PathBuf, String> {
 
 fn reject_symlink_destination(path: &Path) -> Result<(), String> {
     match fs::symlink_metadata(path) {
-        Ok(metadata) if metadata.file_type().is_symlink() => Err("Symbolic-link destinations are not allowed.".into()),
+        Ok(metadata) if metadata.file_type().is_symlink() => {
+            Err("Symbolic-link destinations are not allowed.".into())
+        }
         Ok(_) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(format!("Cannot inspect destination: {error}")),
@@ -58,12 +65,17 @@ fn reject_symlink_destination(path: &Path) -> Result<(), String> {
 
 fn target_path(raw: &str) -> Result<PathBuf, String> {
     let path = validate_input_path(raw)?;
-    let name = path.file_name().ok_or("A file or folder name is required.")?;
+    let name = path
+        .file_name()
+        .ok_or("A file or folder name is required.")?;
     if name.is_empty() || name == "." || name == ".." {
         return Err("Invalid destination name.".into());
     }
-    let parent = path.parent().ok_or("Destination parent folder is required.")?;
-    let parent = fs::canonicalize(parent).map_err(|e| format!("Cannot resolve destination folder: {e}"))?;
+    let parent = path
+        .parent()
+        .ok_or("Destination parent folder is required.")?;
+    let parent =
+        fs::canonicalize(parent).map_err(|e| format!("Cannot resolve destination folder: {e}"))?;
     if !parent.is_dir() {
         return Err("Destination parent must be a folder.".into());
     }
@@ -80,7 +92,10 @@ fn require_confirmation(confirmed: bool, operation: &str) -> Result<(), String> 
     }
 }
 
-pub fn list_directory(raw: &str, action: &crate::desktop_control::ActionLease) -> Result<Vec<DesktopFileEntry>, String> {
+pub fn list_directory(
+    raw: &str,
+    action: &crate::desktop_control::ActionLease,
+) -> Result<Vec<DesktopFileEntry>, String> {
     action.ensure_active()?;
     let directory = existing_path(raw)?;
     if !directory.is_dir() {
@@ -90,11 +105,15 @@ pub fn list_directory(raw: &str, action: &crate::desktop_control::ActionLease) -
     for entry in fs::read_dir(&directory).map_err(|e| format!("Cannot list folder: {e}"))? {
         action.ensure_active()?;
         let entry = entry.map_err(|e| format!("Cannot read folder entry: {e}"))?;
-        let kind = entry.file_type().map_err(|e| format!("Cannot inspect folder entry: {e}"))?;
+        let kind = entry
+            .file_type()
+            .map_err(|e| format!("Cannot inspect folder entry: {e}"))?;
         if kind.is_symlink() {
             continue;
         }
-        let metadata = entry.metadata().map_err(|e| format!("Cannot inspect file metadata: {e}"))?;
+        let metadata = entry
+            .metadata()
+            .map_err(|e| format!("Cannot inspect file metadata: {e}"))?;
         entries.push(DesktopFileEntry {
             name: entry.file_name().to_string_lossy().into_owned(),
             path: entry.path().to_string_lossy().into_owned(),
@@ -110,7 +129,10 @@ pub fn list_directory(raw: &str, action: &crate::desktop_control::ActionLease) -
     Ok(entries)
 }
 
-pub fn read_text_file(raw: &str, action: &crate::desktop_control::ActionLease) -> Result<String, String> {
+pub fn read_text_file(
+    raw: &str,
+    action: &crate::desktop_control::ActionLease,
+) -> Result<String, String> {
     action.ensure_active()?;
     let path = existing_path(raw)?;
     let metadata = fs::metadata(&path).map_err(|e| format!("Cannot inspect file: {e}"))?;
@@ -121,13 +143,18 @@ pub fn read_text_file(raw: &str, action: &crate::desktop_control::ActionLease) -
         return Err("Text file exceeds the 1 MiB read limit.".into());
     }
     let mut bytes = Vec::with_capacity(metadata.len() as usize);
-    fs::File::open(path).and_then(|mut file| file.read_to_end(&mut bytes))
+    fs::File::open(path)
+        .and_then(|mut file| file.read_to_end(&mut bytes))
         .map_err(|e| format!("Cannot read file: {e}"))?;
     action.ensure_active()?;
     String::from_utf8(bytes).map_err(|_| "The selected file is not valid UTF-8 text.".into())
 }
 
-pub fn create_directory(raw: &str, confirmed: bool, action: &crate::desktop_control::ActionLease) -> Result<String, String> {
+pub fn create_directory(
+    raw: &str,
+    confirmed: bool,
+    action: &crate::desktop_control::ActionLease,
+) -> Result<String, String> {
     require_confirmation(confirmed, "Creating a folder")?;
     action.ensure_active()?;
     let path = target_path(raw)?;
@@ -136,7 +163,13 @@ pub fn create_directory(raw: &str, confirmed: bool, action: &crate::desktop_cont
     Ok(path.to_string_lossy().into_owned())
 }
 
-pub fn write_text_file(raw: &str, content: &str, overwrite: bool, confirmed: bool, action: &crate::desktop_control::ActionLease) -> Result<String, String> {
+pub fn write_text_file(
+    raw: &str,
+    content: &str,
+    overwrite: bool,
+    confirmed: bool,
+    action: &crate::desktop_control::ActionLease,
+) -> Result<String, String> {
     if content.len() > MAX_TEXT_BYTES {
         return Err("Text content exceeds the 1 MiB write limit.".into());
     }
@@ -144,7 +177,9 @@ pub fn write_text_file(raw: &str, content: &str, overwrite: bool, confirmed: boo
     let path = target_path(raw)?;
     let exists = path.exists();
     if exists && !overwrite {
-        return Err("The destination already exists. Enable overwrite and confirm to replace it.".into());
+        return Err(
+            "The destination already exists. Enable overwrite and confirm to replace it.".into(),
+        );
     }
     if exists {
         require_confirmation(confirmed, "Overwriting a file")?;
@@ -157,15 +192,28 @@ pub fn write_text_file(raw: &str, content: &str, overwrite: bool, confirmed: boo
     action.ensure_active()?;
     let mut options = OpenOptions::new();
     options.write(true);
-    if exists { options.truncate(true); } else { options.create_new(true); }
-    let mut file = options.open(&path).map_err(|e| format!("Cannot write file: {e}"))?;
-    file.write_all(content.as_bytes()).map_err(|e| format!("Cannot write file: {e}"))?;
-    file.flush().map_err(|e| format!("Cannot flush file: {e}"))?;
+    if exists {
+        options.truncate(true);
+    } else {
+        options.create_new(true);
+    }
+    let mut file = options
+        .open(&path)
+        .map_err(|e| format!("Cannot write file: {e}"))?;
+    file.write_all(content.as_bytes())
+        .map_err(|e| format!("Cannot write file: {e}"))?;
+    file.flush()
+        .map_err(|e| format!("Cannot flush file: {e}"))?;
     action.ensure_active()?;
     Ok(path.to_string_lossy().into_owned())
 }
 
-pub fn copy_file(source: &str, destination: &str, confirmed: bool, action: &crate::desktop_control::ActionLease) -> Result<String, String> {
+pub fn copy_file(
+    source: &str,
+    destination: &str,
+    confirmed: bool,
+    action: &crate::desktop_control::ActionLease,
+) -> Result<String, String> {
     require_confirmation(confirmed, "Copying a file")?;
     action.ensure_active()?;
     let source = existing_path(source)?;
@@ -185,7 +233,12 @@ pub fn copy_file(source: &str, destination: &str, confirmed: bool, action: &crat
     Ok(destination.to_string_lossy().into_owned())
 }
 
-pub fn move_file(source: &str, destination: &str, confirmed: bool, action: &crate::desktop_control::ActionLease) -> Result<String, String> {
+pub fn move_file(
+    source: &str,
+    destination: &str,
+    confirmed: bool,
+    action: &crate::desktop_control::ActionLease,
+) -> Result<String, String> {
     require_confirmation(confirmed, "Moving a file")?;
     action.ensure_active()?;
     let source = existing_path(source)?;
@@ -202,7 +255,11 @@ pub fn move_file(source: &str, destination: &str, confirmed: bool, action: &crat
     Ok(destination.to_string_lossy().into_owned())
 }
 
-pub fn delete_file(raw: &str, confirmed: bool, action: &crate::desktop_control::ActionLease) -> Result<(), String> {
+pub fn delete_file(
+    raw: &str,
+    confirmed: bool,
+    action: &crate::desktop_control::ActionLease,
+) -> Result<(), String> {
     require_confirmation(confirmed, "Deleting a file")?;
     action.ensure_active()?;
     let path = existing_path(raw)?;
@@ -214,7 +271,11 @@ pub fn delete_file(raw: &str, confirmed: bool, action: &crate::desktop_control::
     Ok(())
 }
 
-pub fn delete_empty_directory(raw: &str, confirmed: bool, action: &crate::desktop_control::ActionLease) -> Result<(), String> {
+pub fn delete_empty_directory(
+    raw: &str,
+    confirmed: bool,
+    action: &crate::desktop_control::ActionLease,
+) -> Result<(), String> {
     require_confirmation(confirmed, "Deleting a folder")?;
     action.ensure_active()?;
     let path = existing_path(raw)?;
