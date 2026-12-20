@@ -21,16 +21,16 @@ This is an implementation estimate, not a release-readiness claim.
 ## Official Jarvis 1.0 roadmap
 
 1. **Python ↔ React ↔ Rust integration** — complete for the automated cross-layer contract. The typed action bridge, confirmations, result handling and cancellation tests pass CI. This does not replace live runtime validation.
-2. **Complete task execution** — current stage. The model is instructed to issue one native desktop action per response, and the orchestrator rejects extra desktop actions in the same batch so the model must inspect the previous result before deciding what comes next. A four-action workflow across five agent turns is covered by automated tests. Continue adding task-level planning and validating more workflows.
+2. **Complete task execution** — current stage. The model is instructed to issue one native desktop action per response, inspect each result, revise the plan as needed, and not continue as if a failed, declined or cancelled action succeeded. The orchestrator rejects extra desktop actions in the same batch so the model must inspect the previous result before deciding what comes next. A four-action workflow across five agent turns is covered by automated tests. Continue adding task-level planning and validating more workflows.
 3. **Real Windows 10 testing** — validate keyboard, mouse, file, application, voice and cancellation behavior on the target PC.
 4. **Final adjustments and usable release** — fix defects, verify security and packaging, write release notes, and publish version 1.0.
 
 ## Latest validated milestone
 
-Commit `929bc74f66f8b7c0b15f7b7df15297cbad502150` passed GitHub Actions run `50687613922` on 2026-12-20:
+Commit `ebd665d5742bf09c49d5660f12ce3ec64a27c19c` passed GitHub Actions run `50690278111` on 2026-12-20:
 - Python lint and Ruff formatting passed.
 - Desktop bridge and orchestrator tests: **90 passed**.
-- Tests cover the four-action multi-turn workflow, one-action-per-model-response enforcement, tool instructions, and the per-chat request/response bridge.
+- Tests cover the four-action multi-turn workflow, one-action-per-model-response enforcement, tool instructions for re-planning after results and safe handling of failed/declined/cancelled actions, and the per-chat request/response bridge.
 - Frontend unit tests, type-check and build passed, including sequential desktop-action status visibility.
 - Rust formatting, Windows desktop compilation, Rust tests and the platform-neutral policy crate tests passed.
 
