@@ -2,11 +2,11 @@
 use crate::desktop_control::ActionLease;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_TYPE, KEYBDINPUT, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE,
-    MOUSEINPUT, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
+    MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetSystemMetrics, SetCursorPos, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SM_CXVIRTUALSCREEN,
-    SM_CYVIRTUALSCREEN,
+    GetSystemMetrics, SetCursorPos, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
+    SM_YVIRTUALSCREEN,
 };
 
 const MAX_TEXT_CHARS: usize = 1000;
@@ -88,7 +88,9 @@ pub fn click_pointer(x: i32, y: i32, confirmed: bool, action: &ActionLease) -> R
 pub fn type_text(text: &str, confirmed: bool, action: &ActionLease) -> Result<(), String> {
     require_confirmation(confirmed)?;
     if text.is_empty() || text.chars().count() > MAX_TEXT_CHARS {
-        return Err(format!("Text must contain between 1 and {MAX_TEXT_CHARS} characters."));
+        return Err(format!(
+            "Text must contain between 1 and {MAX_TEXT_CHARS} characters."
+        ));
     }
     if text.chars().any(char::is_control) {
         return Err("Text input cannot contain control characters, newlines, or tabs.".into());

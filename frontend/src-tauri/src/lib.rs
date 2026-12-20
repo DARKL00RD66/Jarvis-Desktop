@@ -1,8 +1,8 @@
+mod desktop_control;
 #[cfg(target_os = "windows")]
 mod desktop_automation;
 #[cfg(target_os = "windows")]
 mod desktop_input;
-mod desktop_control;
 #[cfg(target_os = "windows")]
 mod desktop_windows;
 #[cfg(target_os = "windows")]
@@ -4352,7 +4352,6 @@ fn invoke_desktop_button(
     Err("Desktop control is available on Windows only.".into())
 }
 
-
 #[cfg(target_os = "windows")]
 #[tauri::command]
 async fn desktop_type_text(
@@ -4374,7 +4373,11 @@ async fn desktop_type_text(
 
 #[cfg(not(target_os = "windows"))]
 #[tauri::command]
-fn desktop_type_text(_app: tauri::AppHandle, _text: String, _confirmed: bool) -> Result<(), String> {
+fn desktop_type_text(
+    _app: tauri::AppHandle,
+    _text: String,
+    _confirmed: bool,
+) -> Result<(), String> {
     Err("Desktop input is available on Windows only.".into())
 }
 
@@ -4400,7 +4403,12 @@ async fn desktop_move_pointer(
 
 #[cfg(not(target_os = "windows"))]
 #[tauri::command]
-fn desktop_move_pointer(_app: tauri::AppHandle, _x: i32, _y: i32, _confirmed: bool) -> Result<(), String> {
+fn desktop_move_pointer(
+    _app: tauri::AppHandle,
+    _x: i32,
+    _y: i32,
+    _confirmed: bool,
+) -> Result<(), String> {
     Err("Desktop input is available on Windows only.".into())
 }
 
@@ -4426,10 +4434,14 @@ async fn desktop_click_pointer(
 
 #[cfg(not(target_os = "windows"))]
 #[tauri::command]
-fn desktop_click_pointer(_app: tauri::AppHandle, _x: i32, _y: i32, _confirmed: bool) -> Result<(), String> {
+fn desktop_click_pointer(
+    _app: tauri::AppHandle,
+    _x: i32,
+    _y: i32,
+    _confirmed: bool,
+) -> Result<(), String> {
     Err("Desktop input is available on Windows only.".into())
 }
-
 
 // App entry point
 // ---------------------------------------------------------------------------
