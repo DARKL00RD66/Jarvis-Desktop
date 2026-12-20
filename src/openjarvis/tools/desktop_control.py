@@ -6,10 +6,10 @@ import json
 from typing import Any
 
 from openjarvis.core.types import ToolResult
-from openjarvis.tools._stubs import BaseTool, ToolSpec
 from openjarvis.server.desktop_action_bridge import (
     get_current_desktop_action_session,
 )
+from openjarvis.tools._stubs import BaseTool, ToolSpec
 
 
 _ACTION_RULES: dict[str, tuple[set[str], set[str], bool]] = {
@@ -161,6 +161,9 @@ def _validate_parameters(
 
 
 def _action_summary(operation: str, parameters: dict[str, Any]) -> str:
+    control_name = parameters.get("expected_name") or parameters.get(
+        "expected_automation_id"
+    )
     labels = {
         "list_windows": "List visible desktop windows",
         "foreground_window": "Read the foreground desktop window",
@@ -169,29 +172,35 @@ def _action_summary(operation: str, parameters: dict[str, Any]) -> str:
         ),
         "activate_window": f"Switch to window {parameters['window_handle']}",
         "launch_application": f"Launch application {parameters['identifier']}",
-        "list_directory": f"List folder {parameters['path']}",
+        "list_directory": (
+            f"Share file and folder names from {parameters['path']} "
+            "with the active AI conversation"
+        ),
         "read_text_file": (
             f"Read {parameters['path']} and share its contents with "
             "the active AI conversation"
         ),
         "create_directory": f"Create folder {parameters['path']}",
         "write_text_file": (
-            f"{'Overwrite' if parameters.get('overwrite') else 'Write'} text file "
-            f"{parameters['path']}; content preview: {parameters['content'][:140]!r}"
+            f"{'Overwrite' if parameters.get('overwrite') else 'Write'} "
+            f"text file {parameters['path']}; content preview: "
+            f"{parameters['content'][:140]!r}"
         ),
-        "copy_file": f"Copy {parameters['source']} to {parameters['destination']}",
-        "move_file": f"Move {parameters['source']} to {parameters['destination']}",
+        "copy_file": (
+            f"Copy {parameters['source']} to {parameters['destination']}; "
+            "replace the destination if it already exists"
+        ),
+        "move_file": (
+            f"Move {parameters['source']} to {parameters['destination']}"
+        ),
         "delete_file": f"Delete file {parameters['path']}",
         "delete_empty_directory": f"Delete empty folder {parameters['path']}",
         "focus_element": (
-            f"Focus '{parameters['expected_name'] or parameters['expected_automation_id']}' "
-            
-            f"in window {parameters['window_handle']}"
+            f"Focus '{control_name}' in window {parameters['window_handle']}"
         ),
         "invoke_button": (
-            f"Activate button '{parameters['expected_name'] or parameters['expected_automation_id']}' "
-            
-            f"in window {parameters['window_handle']}"
+            f"Activate button '{control_name}' in window "
+            f"{parameters['window_handle']}"
         ),
         "type_text": (
             "Type this text into the foreground window: "
@@ -201,7 +210,6 @@ def _action_summary(operation: str, parameters: dict[str, Any]) -> str:
         "click_pointer": f"Click once at ({parameters['x']}, {parameters['y']})",
     }
     return labels[operation][:500]
-
 
 class DesktopActionTool(BaseTool):
     """Send one bounded native desktop operation to the active Tauri UI."""

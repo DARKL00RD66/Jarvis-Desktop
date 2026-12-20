@@ -493,7 +493,14 @@ class OrchestratorAgent(ToolUsingAgent):
             )
 
             # Execute each tool (with loop guard check) and append results
-            if self._parallel_tools and len(tool_calls) > 1:
+            if (
+                self._parallel_tools
+                and len(tool_calls) > 1
+                and all(tc.name != "desktop_action" for tc in tool_calls)
+            ):
+                # Native desktop actions share one interactive queue. Preserve
+                # model call order so dependent UI operations cannot race or
+                # be reordered by worker scheduling.
                 # Governance callbacks often wrap stateful policy engines and
                 # are not assumed to be thread-safe. Evaluate them in request
                 # order before dispatching the approved tool work in parallel.

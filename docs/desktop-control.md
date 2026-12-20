@@ -21,10 +21,12 @@ The bridge is enabled only when the Windows server is started by the Tauri deskt
 - For each streaming chat turn, the Python server creates a short-lived, random session ID. Each pending native operation gets a separate one-time request ID.
 - The agent's tool sends a typed request to a bounded per-session queue. The request is forwarded to React as the named SSE event `desktop_action_request`; it is not inferred from ordinary tool telemetry.
 - React dispatches only the fixed allowlist of native Tauri commands. It never accepts shell text or arbitrary command names from the model.
-- The user must approve operations that change the desktop, type, click, launch applications, create/move/copy/write/delete files, inspect window contents, or read local file contents into the active AI conversation. The confirmation shows a summary and previews supplied text where applicable.
+- The user must approve operations that change the desktop, type, click, launch applications, create/move/copy/write/delete files, inspect window contents, or read local file contents into the active AI conversation. The confirmation shows a summary and previews supplied text where applicable. Copy confirmations explicitly warn that an existing destination will be replaced.
+- A bounded folder listing is read-only inventory and does not require a separate approval. React arms the visible desktop-control session before the Rust listing command runs.
 - React returns the result to `POST /v1/desktop/actions/result`. Python accepts it only for the matching live session and pending request, and only once. It then returns the result to the agent's tool loop.
-- Requests and responses are size-bounded. Each session can have at most four pending operations; sessions expire, and an ended chat closes the session and releases any tool waiting for a response. The native stop control separately cancels queued native work and blocks new work until re-armed.
-- The tool execution context is propagated through both the orchestrator's parallel worker pool and the shared tool worker pool. Without this, a parallel tool call could lose the chat's session identity.
+- Requests and responses are size-bounded. Each session can have at most four pending operations. Every action has a 120-second deadline; React refuses expired requests, and Python rejects responses after the monotonic deadline. An ended chat closes the session and releases any waiting tool.
+- Chat cancellation, request expiry, and the native stop control invalidate queued native work and block new work until re-armed. An OS call already in progress can stop only at its native cancellation checkpoints.
+- The tool execution context is propagated through the orchestrator's worker pool and the shared tool worker pool. Any model turn containing a native desktop action is serialized in the original tool-call order; other independent tools may still run in parallel.
 - The result is reported to the agent only after the native command returns. An exception, rejection, expired session, or failed command must not be reported as success.
 
 ## Shared-desktop coordination

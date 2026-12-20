@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import threading
 import time
 import uuid
@@ -18,7 +19,8 @@ from typing import Any
 
 
 class PendingDesktopAction:
-    def __init__(self) -> None:
+    def __init__(self, deadline: float) -> None:
+        self.deadline = deadline
         self.completed = threading.Event()
         self.response: dict[str, Any] | None = None
 
@@ -28,6 +30,7 @@ class DesktopActionSession:
 
     MAX_PENDING = 4
     MAX_PAYLOAD_BYTES = 1_200_000
+    MAX_ACTION_WAIT_SECONDS = 120.0
 
     def __init__(self, loop: asyncio.AbstractEventLoop) -> None:
         self.session_id = uuid.uuid4().hex
@@ -52,8 +55,17 @@ class DesktopActionSession:
         if not isinstance(parameters, dict):
             raise ValueError("Desktop action parameters must be an object.")
 
+        if (
+            isinstance(timeout, bool)
+            or not isinstance(timeout, (int, float))
+            or not math.isfinite(timeout)
+            or not 0 < timeout <= self.MAX_ACTION_WAIT_SECONDS
+        ):
+            raise ValueError("Invalid desktop action timeout.")
+
+        deadline = time.monotonic() + timeout
         request_id = uuid.uuid4().hex
-        pending = PendingDesktopAction()
+        pending = PendingDesktopAction(deadline)
         payload = {
             "session_id": self.session_id,
             "request_id": request_id,
@@ -61,6 +73,7 @@ class DesktopActionSession:
             "parameters": parameters,
             "summary": summary[:500],
             "requires_confirmation": bool(requires_confirmation),
+            "expires_at_ms": int((time.time() + timeout) * 1000),
         }
         encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
         if len(encoded.encode("utf-8")) > self.MAX_PAYLOAD_BYTES:
@@ -80,7 +93,8 @@ class DesktopActionSession:
                 self._pending.pop(request_id, None)
             raise RuntimeError("The chat stream is no longer available.") from exc
 
-        if not pending.completed.wait(timeout):
+        remaining = max(0.0, deadline - time.monotonic())
+        if not pending.completed.wait(remaining):
             with self._lock:
                 response = pending.response
                 self._pending.pop(request_id, None)
@@ -125,7 +139,12 @@ class DesktopActionSession:
 
         with self._lock:
             pending = self._pending.get(request_id)
-            if self._closed or pending is None or pending.response is not None:
+            if (
+                self._closed
+                or pending is None
+                or pending.response is not None
+                or time.monotonic() >= pending.deadline
+            ):
                 return False
             pending.response = response
             pending.completed.set()

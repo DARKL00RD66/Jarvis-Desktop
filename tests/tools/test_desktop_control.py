@@ -9,7 +9,11 @@ from openjarvis.server.desktop_action_bridge import (
     set_current_desktop_action_session,
 )
 from openjarvis.tools._stubs import BaseTool, ToolExecutor, ToolSpec
-from openjarvis.tools.desktop_control import DesktopActionTool, _validate_parameters
+from openjarvis.tools.desktop_control import (
+    DesktopActionTool,
+    _action_summary,
+    _validate_parameters,
+)
 
 
 def test_action_schema_requires_exact_operation_parameters():
@@ -148,3 +152,14 @@ def test_reading_local_content_requires_user_approval():
     assert inspect_requires_confirmation is True
     assert read_requires_confirmation is True
     assert listing_requires_confirmation is False
+
+
+def test_copy_summary_warns_that_existing_destination_is_replaced():
+    summary = _action_summary(
+        "copy_file",
+        {
+            "source": "C:\\Temp\\source.txt",
+            "destination": "C:\\Temp\\target.txt",
+        },
+    )
+    assert "replace the destination if it already exists" in summary

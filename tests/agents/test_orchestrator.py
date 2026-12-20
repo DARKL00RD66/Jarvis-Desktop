@@ -206,6 +206,92 @@ class TestOrchestratorAgent:
         assert result.turns == 2
         assert len(result.tool_results) == 2
 
+    def test_desktop_actions_preserve_model_call_order(self):
+        executed = []
+        active = 0
+        max_active = 0
+        active_lock = threading.Lock()
+
+        class _DesktopActionStub(BaseTool):
+            @property
+            def spec(self) -> ToolSpec:
+                return ToolSpec(
+                    name="desktop_action",
+                    description="Test native desktop action.",
+                    parameters={
+                        "type": "object",
+                        "properties": {"step": {"type": "integer"}},
+                        "required": ["step"],
+                    },
+                )
+
+            def execute(self, **params) -> ToolResult:
+                nonlocal active, max_active
+                with active_lock:
+                    active += 1
+                    max_active = max(max_active, active)
+                try:
+                    step = params["step"]
+                    executed.append(step)
+                    time.sleep(0.05)
+                    return ToolResult(
+                        tool_name=self.spec.name,
+                        content=str(step),
+                        success=True,
+                    )
+                finally:
+                    with active_lock:
+                        active -= 1
+
+        engine = MagicMock()
+        engine.engine_id = "mock"
+        engine.generate.side_effect = [
+            {
+                "content": "",
+                "tool_calls": [
+                    {
+                        "id": "desktop_1",
+                        "name": "desktop_action",
+                        "arguments": '{"step":1}',
+                    },
+                    {
+                        "id": "desktop_2",
+                        "name": "desktop_action",
+                        "arguments": '{"step":2}',
+                    },
+                ],
+                "usage": {
+                    "prompt_tokens": 5,
+                    "completion_tokens": 3,
+                    "total_tokens": 8,
+                },
+                "model": "test-model",
+                "finish_reason": "tool_calls",
+            },
+            {
+                "content": "Done.",
+                "usage": {
+                    "prompt_tokens": 10,
+                    "completion_tokens": 3,
+                    "total_tokens": 13,
+                },
+                "model": "test-model",
+                "finish_reason": "stop",
+            },
+        ]
+        agent = OrchestratorAgent(
+            engine,
+            "test-model",
+            tools=[_DesktopActionStub()],
+            parallel_tools=True,
+        )
+
+        result = agent.run("Perform two dependent desktop actions.")
+
+        assert executed == [1, 2]
+        assert max_active == 1
+        assert [item.content for item in result.tool_results] == ["1", "2"]
+
     def test_with_context_conversation(self):
         engine = _make_engine_no_tools()
         agent = OrchestratorAgent(engine, "test-model")

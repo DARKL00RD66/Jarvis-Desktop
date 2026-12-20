@@ -17,6 +17,7 @@ import {
   moveDesktopFile,
   readDesktopTextFile,
   startDesktopControl,
+  stopDesktopControl,
   writeDesktopTextFile,
   apiFetch,
 } from './api';
@@ -28,6 +29,7 @@ export interface DesktopActionRequest {
   parameters: Record<string, unknown>;
   summary: string;
   requires_confirmation: boolean;
+  expires_at_ms: number;
 }
 
 export interface DesktopActionOutcome {
@@ -55,6 +57,7 @@ async function submitResult(
     }),
   });
   if (!http.ok) {
+    if (http.status === 409) return;
     const body = await http.text().catch(() => '');
     throw new Error(body || `Could not return desktop action result (${http.status}).`);
   }
@@ -166,13 +169,29 @@ export async function handleDesktopActionRequest(
   if (
     !/^[a-f0-9]{32}$/i.test(request.session_id)
     || !/^[a-f0-9]{32}$/i.test(request.request_id)
+    || typeof request.action !== 'string'
+    || request.action.length === 0
+    || request.action.length > 80
     || !request.parameters
     || typeof request.parameters !== 'object'
     || Array.isArray(request.parameters)
     || typeof request.summary !== 'string'
     || typeof request.requires_confirmation !== 'boolean'
+    || !Number.isSafeInteger(request.expires_at_ms)
   ) {
     throw new Error('Invalid native desktop action request.');
+  }
+
+  const isExpired = () => Date.now() >= request.expires_at_ms;
+  const expiredMessage = 'The desktop action request expired before execution.';
+
+  if (isExpired()) {
+    await submitResult(request, {
+      approved: false,
+      success: false,
+      error: expiredMessage,
+    });
+    return { approved: false, success: false, error: expiredMessage };
   }
 
   if (!isTauri()) {
@@ -189,26 +208,77 @@ export async function handleDesktopActionRequest(
   }
 
   let approved = !request.requires_confirmation;
+  let expiryTimer: number | undefined;
+  let stopPromise: Promise<void> | undefined;
+  const stopNativeWork = (): Promise<void> => {
+    if (!stopPromise) {
+      stopPromise = stopDesktopControl()
+        .then(() => undefined)
+        .catch(() => undefined);
+    }
+    return stopPromise;
+  };
+  const handleAbort = () => {
+    void stopNativeWork();
+  };
+  signal?.addEventListener('abort', handleAbort, { once: true });
+
+  const rejectPendingAction = async (
+    reason: string,
+  ): Promise<DesktopActionOutcome> => {
+    await stopNativeWork();
+    await submitResult(request, {
+      approved: false,
+      success: false,
+      error: reason,
+    });
+    return { approved: false, success: false, error: reason };
+  };
+
   try {
-    if (request.requires_confirmation) {
+    if (signal?.aborted) {
+      return await rejectPendingAction('Chat was cancelled.');
+    }
+    if (isExpired()) {
+      return await rejectPendingAction(expiredMessage);
+    }
+
+    // Folder inventory is read-only, but its Rust command still requires an
+    // armed action lease. Arming is visible in the desktop-control status.
+    const needsArmedControl =
+      request.requires_confirmation || request.action === 'list_directory';
+    if (needsArmedControl) {
       const alreadyArmed = await getDesktopControlStatus();
       if (signal?.aborted) {
-        return { approved: false, success: false, error: 'Chat was cancelled.' };
+        return await rejectPendingAction('Chat was cancelled.');
       }
-      const armNotice = alreadyArmed
-        ? ''
-        : '\n\nDesktop control is currently off. Approval will arm it for this task.';
-      approved = window.confirm(
-        `Jarvis requests permission to perform this action:\n\n${request.summary}${armNotice}`,
-      );
-      if (!approved) {
-        await submitResult(request, {
-          approved: false,
-          success: false,
-          error: 'The user declined this action.',
-        });
-        return { approved: false, success: false };
+      if (isExpired()) {
+        return await rejectPendingAction(expiredMessage);
       }
+
+      if (request.requires_confirmation) {
+        const armNotice = alreadyArmed
+          ? ''
+          : '\n\nDesktop control is currently off. Approval will arm it for this task.';
+        approved = window.confirm(
+          `Jarvis requests permission to perform this action:\n\n${request.summary}${armNotice}`,
+        );
+        if (!approved) {
+          await submitResult(request, {
+            approved: false,
+            success: false,
+            error: 'The user declined this action.',
+          });
+          return { approved: false, success: false };
+        }
+        if (signal?.aborted) {
+          return await rejectPendingAction('Chat was cancelled.');
+        }
+        if (isExpired()) {
+          return await rejectPendingAction(expiredMessage);
+        }
+      }
+
       if (!alreadyArmed) {
         const armed = await startDesktopControl();
         if (!armed) throw new Error('Desktop control could not be enabled.');
@@ -216,23 +286,53 @@ export async function handleDesktopActionRequest(
     }
 
     if (signal?.aborted) {
-      return { approved: false, success: false, error: 'Chat was cancelled.' };
+      return await rejectPendingAction('Chat was cancelled.');
+    }
+    if (isExpired()) {
+      return await rejectPendingAction(expiredMessage);
     }
 
+    expiryTimer = window.setTimeout(
+      handleAbort,
+      Math.max(0, request.expires_at_ms - Date.now()),
+    );
     const result = await executeNativeAction(
       request.action,
       request.parameters ?? {},
       approved,
     );
+    if (expiryTimer !== undefined) {
+      window.clearTimeout(expiryTimer);
+      expiryTimer = undefined;
+    }
+
+    if (signal?.aborted) {
+      return await rejectPendingAction('Chat was cancelled.');
+    }
+    if (isExpired()) {
+      return await rejectPendingAction(expiredMessage);
+    }
+
     await submitResult(request, { approved, success: true, result });
     return { approved, success: true };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    if (signal?.aborted) {
+      return await rejectPendingAction('Chat was cancelled.');
+    }
+    if (isExpired()) {
+      return await rejectPendingAction(expiredMessage);
+    }
     await submitResult(request, {
       approved,
       success: false,
       error: message.slice(0, 2048),
     });
     return { approved, success: false, error: message };
+  } finally {
+    if (expiryTimer !== undefined) {
+      window.clearTimeout(expiryTimer);
+    }
+    signal?.removeEventListener('abort', handleAbort);
   }
 }

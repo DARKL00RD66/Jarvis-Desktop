@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
+import time
 
 from openjarvis.server.desktop_action_bridge import (
     DesktopActionBroker,
@@ -33,6 +34,8 @@ def test_session_delivers_and_resolves_a_one_time_action():
         assert request["session_id"] == session.session_id
         assert request["action"] == "list_windows"
         assert request["requires_confirmation"] is False
+        assert isinstance(request["expires_at_ms"], int)
+        assert request["expires_at_ms"] > int(time.time() * 1000)
         assert session.resolve(
             request["request_id"],
             approved=True,
@@ -57,6 +60,39 @@ def test_session_delivers_and_resolves_a_one_time_action():
         session.close()
 
     asyncio.run(scenario())
+
+
+def test_timed_out_action_rejects_late_responses():
+    async def scenario():
+        session = DesktopActionSession(asyncio.get_running_loop())
+        output = {}
+
+        def worker():
+            try:
+                output["response"] = session.request(
+                    "list_windows",
+                    {},
+                    summary="List visible windows",
+                    requires_confirmation=False,
+                    timeout=0.05,
+                )
+            except TimeoutError:
+                output["timed_out"] = True
+
+        thread = threading.Thread(target=worker)
+        thread.start()
+        request = await asyncio.wait_for(session.events.get(), timeout=1)
+        await asyncio.to_thread(thread.join, 1)
+
+        assert not thread.is_alive()
+        assert output["timed_out"] is True
+        assert not session.resolve(
+            request["request_id"],
+            approved=True,
+            success=True,
+            result=[{"title": "Late window"}],
+        )
+        session.close()
 
 
 def test_closing_session_releases_waiting_tool_thread():
@@ -142,6 +178,7 @@ def test_oversized_response_is_rejected():
     session._pending["a" * 32] = type("Pending", (), {
         "response": None,
         "completed": threading.Event(),
+        "deadline": time.monotonic() + 1,
     })()
     assert not session.resolve(
         "a" * 32,
