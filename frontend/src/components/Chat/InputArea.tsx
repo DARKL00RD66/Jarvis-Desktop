@@ -457,7 +457,10 @@ export function InputArea() {
                 timestamp: Date.now(),
                 level: 'error',
                 category: 'tool',
-                message: `Desktop action #${actionNumber} failed: ${outcome.error || 'Unknown error'}`,
+                message: (
+                  `Desktop action #${actionNumber} failed: `
+                  + (outcome.error || 'Unknown error')
+                ),
               });
             } else {
               toast.info(`Desktop action #${actionNumber} declined or cancelled.`);

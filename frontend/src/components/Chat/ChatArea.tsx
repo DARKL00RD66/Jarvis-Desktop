@@ -242,7 +242,9 @@ export function ChatArea() {
             })}
             {(() => {
               if (!isCurrentChatStreaming) return null;
-              const desktopActionRunning = streamState.phase.startsWith('Desktop action #');
+              const desktopActionRunning = streamState.phase.startsWith(
+                'Desktop action #',
+              );
               if (streamState.content !== '' && !desktopActionRunning) return null;
               // For research messages the ResearchTimeline handles its own
               // pre-content loading state — suppress the generic dots.
