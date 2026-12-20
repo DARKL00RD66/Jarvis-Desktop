@@ -182,7 +182,11 @@ export async function handleDesktopActionRequest(
     throw new Error('Invalid native desktop action request.');
   }
 
-  const isExpired = () => Date.now() >= request.expires_at_ms;
+  // Convert the server's wall-clock deadline once, then use a monotonic
+  // browser clock so manual/system clock changes cannot extend the action.
+  const remainingAtReceipt = Math.max(0, request.expires_at_ms - Date.now());
+  const deadline = performance.now() + remainingAtReceipt;
+  const isExpired = () => performance.now() >= deadline;
   const expiredMessage = 'The desktop action request expired before execution.';
 
   if (isExpired()) {
@@ -299,7 +303,7 @@ export async function handleDesktopActionRequest(
 
     expiryTimer = window.setTimeout(
       handleAbort,
-      Math.max(0, request.expires_at_ms - Date.now()),
+      Math.max(0, deadline - performance.now()),
     );
     const result = await executeNativeAction(
       request.action,
