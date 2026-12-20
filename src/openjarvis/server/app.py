@@ -317,11 +317,17 @@ def create_app(
                     desktop_action_broker = DesktopActionBroker()
                 else:
                     logger.error(
-                        "Desktop bridge disabled: the desktop_action tool name is already occupied."
+                        (
+                            "Desktop bridge disabled: the desktop_action tool name "
+                            "is already occupied."
+                        )
                     )
             else:
                 logger.warning(
-                    "Desktop bridge requested but the configured agent does not expose a mutable ToolExecutor."
+                    (
+                    "Desktop bridge requested but the configured agent does not "
+                    "expose a mutable ToolExecutor."
+                )
                 )
         except Exception:
             logger.exception("Could not initialize the native desktop action bridge.")

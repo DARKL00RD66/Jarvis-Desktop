@@ -21,7 +21,9 @@ def test_action_schema_requires_exact_operation_parameters():
     assert confirmation is True
 
     try:
-        _validate_parameters("delete_file", {"path": "C:\\Temp\\a.txt", "recursive": True})
+        _validate_parameters(
+            "delete_file", {"path": "C:\\Temp\\a.txt", "recursive": True}
+        )
     except ValueError as exc:
         assert "Unexpected parameter" in str(exc)
     else:
@@ -95,7 +97,11 @@ def test_tool_executor_propagates_request_context_to_worker_thread():
         def execute(self, **params):
             return ToolResult(
                 tool_name=self.spec.name,
-                content="present" if get_current_desktop_action_session() is marker else "missing",
+                content=(
+                    "present"
+                    if get_current_desktop_action_session() is marker
+                    else "missing"
+                ),
                 success=True,
             )
 

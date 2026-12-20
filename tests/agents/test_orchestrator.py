@@ -1053,14 +1053,21 @@ class _DesktopContextProbe(BaseTool):
     def spec(self) -> ToolSpec:
         return ToolSpec(
             name="desktop_context_probe",
-            description="Reports whether the active desktop request context is present.",
+            description=(
+                "Reports whether the active desktop request context "
+                "is present."
+            ),
             parameters={"type": "object", "properties": {}},
         )
 
     def execute(self, **params) -> ToolResult:
         return ToolResult(
             tool_name=self.spec.name,
-            content="present" if get_current_desktop_action_session() is _CONTEXT_MARKER else "missing",
+            content=(
+                "present"
+                if get_current_desktop_action_session() is _CONTEXT_MARKER
+                else "missing"
+            ),
             success=True,
         )
 

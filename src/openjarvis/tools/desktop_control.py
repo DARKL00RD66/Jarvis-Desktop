@@ -7,7 +7,9 @@ from typing import Any
 
 from openjarvis.core.types import ToolResult
 from openjarvis.tools._stubs import BaseTool, ToolSpec
-from openjarvis.server.desktop_action_bridge import get_current_desktop_action_session
+from openjarvis.server.desktop_action_bridge import (
+    get_current_desktop_action_session,
+)
 
 
 _ACTION_RULES: dict[str, tuple[set[str], set[str], bool]] = {
@@ -87,7 +89,9 @@ _STRING_LIMITS = {
 }
 
 
-def _validate_parameters(operation: str, parameters: Any) -> tuple[dict[str, Any], bool]:
+def _validate_parameters(
+    operation: str, parameters: Any
+) -> tuple[dict[str, Any], bool]:
     rule = _ACTION_RULES.get(operation)
     if rule is None:
         raise ValueError("Unsupported desktop operation.")
@@ -107,7 +111,13 @@ def _validate_parameters(operation: str, parameters: Any) -> tuple[dict[str, Any
         if key in _INTEGER_FIELDS:
             if type(value) is not int:
                 raise ValueError(f"'{key}' must be an integer.")
-            minimum = 1 if key == "window_handle" else 0 if key == "element_index" else None
+            minimum = (
+                1
+                if key == "window_handle"
+                else 0
+                if key == "element_index"
+                else None
+            )
             if minimum is not None and value < minimum:
                 raise ValueError(f"'{key}' is outside the allowed range.")
             if key == "expected_control_type" and value <= 0:
@@ -127,7 +137,9 @@ def _validate_parameters(operation: str, parameters: Any) -> tuple[dict[str, Any
                 raise ValueError(f"'{key}' must be a string within its size limit.")
             if "\x00" in value:
                 raise ValueError(f"'{key}' cannot contain a NUL character.")
-            if key == "text" and any(ord(char) < 32 or ord(char) == 127 for char in value):
+            if key == "text" and any(
+                ord(char) < 32 or ord(char) == 127 for char in value
+            ):
                 raise ValueError("'text' cannot contain control characters.")
 
     if operation in {"focus_element", "invoke_button"}:
@@ -152,12 +164,15 @@ def _action_summary(operation: str, parameters: dict[str, Any]) -> str:
     labels = {
         "list_windows": "List visible desktop windows",
         "foreground_window": "Read the foreground desktop window",
-        "inspect_window": f"Inspect UI controls in window {parameters['window_handle']}",
+        "inspect_window": (
+            f"Inspect UI controls in window {parameters['window_handle']}"
+        ),
         "activate_window": f"Switch to window {parameters['window_handle']}",
         "launch_application": f"Launch application {parameters['identifier']}",
         "list_directory": f"List folder {parameters['path']}",
         "read_text_file": (
-            f"Read {parameters['path']} and share its contents with the active AI conversation"
+            f"Read {parameters['path']} and share its contents with "
+            "the active AI conversation"
         ),
         "create_directory": f"Create folder {parameters['path']}",
         "write_text_file": (
@@ -170,13 +185,18 @@ def _action_summary(operation: str, parameters: dict[str, Any]) -> str:
         "delete_empty_directory": f"Delete empty folder {parameters['path']}",
         "focus_element": (
             f"Focus '{parameters['expected_name'] or parameters['expected_automation_id']}' "
+            
             f"in window {parameters['window_handle']}"
         ),
         "invoke_button": (
             f"Activate button '{parameters['expected_name'] or parameters['expected_automation_id']}' "
+            
             f"in window {parameters['window_handle']}"
         ),
-        "type_text": f"Type this text into the foreground window: {parameters['text'][:140]!r}",
+        "type_text": (
+            "Type this text into the foreground window: "
+            f"{parameters['text'][:140]!r}"
+        ),
         "move_pointer": f"Move the pointer to ({parameters['x']}, {parameters['y']})",
         "click_pointer": f"Click once at ({parameters['x']}, {parameters['y']})",
     }
@@ -193,24 +213,36 @@ class DesktopActionTool(BaseTool):
         return ToolSpec(
             name="desktop_action",
             description=(
-                "Perform exactly one native operation in the user's current Windows desktop. "
-                "Supported operations and parameters: list_windows {} ; foreground_window {} ; "
+                "Perform exactly one native operation in the user's "
+                "current Windows desktop. "
+                "Supported operations and parameters: list_windows {} ; "
+                "foreground_window {} ; "
                 "inspect_window {window_handle} ; activate_window {window_handle} ; "
                 "launch_application {identifier} ; list_directory {path} ; "
                 "read_text_file {path} ; create_directory {path} ; "
-                "write_text_file {path, content, overwrite?} ; copy_file {source, destination} ; "
+                "write_text_file {path, content, overwrite?} ; "
+                "copy_file {source, destination} ; "
                 "move_file {source, destination} ; delete_file {path} ; "
                 "delete_empty_directory {path} ; focus_element and invoke_button "
                 "{window_handle, element_index, expected_name, expected_automation_id, "
-                "expected_control_type} ; type_text {text} ; move_pointer and click_pointer "
-                "{x, y}. For a control, provide an empty string for the unused name or automation "
-                "ID; at least one must identify it. invoke_button accepts only standard Button "
-                "controls (control type 50000). Inspecting window UI and reading file contents "
-                "also require approval because they share local information with the active AI "
-                "conversation. Low-sensitivity inventory reads do not require approval. Every "
-                "operation that changes the desktop, types, clicks, launches, creates, moves, "
-                "copies, writes or deletes pauses until the user approves it in the Jarvis UI. "
-                "Wait for the returned result before planning the next operation. Never claim "
+                "expected_control_type} ; type_text {text} ; "
+                "move_pointer and click_pointer "
+                "{x, y}. For a control, provide an empty string for the "
+                "unused name or automation "
+                "ID; at least one must identify it. invoke_button "
+                "accepts only standard Button "
+                "controls (control type 50000). Inspecting window UI "
+                "and reading file contents "
+                "also require approval because they share local "
+                "information with the active AI "
+                "conversation. Low-sensitivity inventory reads do not "
+                "require approval. Every "
+                "operation that changes the desktop, types, clicks, "
+                "launches, creates, moves, "
+                "copies, writes or deletes pauses until the user "
+                "approves it in the Jarvis UI. "
+                "Wait for the returned result before planning the next "
+                "operation. Never claim "
                 "an operation succeeded unless the result says it did."
             ),
             parameters={

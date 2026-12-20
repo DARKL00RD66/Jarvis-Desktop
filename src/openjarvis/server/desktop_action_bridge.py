@@ -143,7 +143,9 @@ class DesktopActionSession:
                         "approved": False,
                         "success": False,
                         "result": None,
-                        "error": "The chat stream ended before the action was completed.",
+                        "error": (
+                            "The chat stream ended before the action was completed."
+                        ),
                     }
                 item.completed.set()
 
@@ -164,7 +166,10 @@ class DesktopActionBroker:
             expired = [
                 key
                 for key, session in self._sessions.items()
-                if session._closed or now - session.created_at > self.SESSION_TTL_SECONDS
+                if (
+                    session._closed
+                    or now - session.created_at > self.SESSION_TTL_SECONDS
+                )
             ]
             for key in expired:
                 old = self._sessions.pop(key, None)

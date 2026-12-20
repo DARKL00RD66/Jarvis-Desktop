@@ -45,9 +45,19 @@ async def resolve_desktop_action_result(payload: dict[str, Any], request: Reques
             detail="Native desktop actions are not enabled for this server.",
         )
 
-    allowed_fields = {"session_id", "request_id", "approved", "success", "result", "error"}
+    allowed_fields = {
+        "session_id",
+        "request_id",
+        "approved",
+        "success",
+        "result",
+        "error",
+    }
     if set(payload) - allowed_fields:
-        raise HTTPException(status_code=400, detail="Unexpected desktop action response field.")
+        raise HTTPException(
+            status_code=400,
+            detail="Unexpected desktop action response field.",
+        )
 
     session_id = payload.get("session_id")
     request_id = payload.get("request_id")
@@ -74,7 +84,9 @@ async def resolve_desktop_action_result(payload: dict[str, Any], request: Reques
     if not accepted:
         raise HTTPException(
             status_code=409,
-            detail="The desktop action is no longer pending or has already been answered.",
+            detail=(
+                "The desktop action is no longer pending or has already been answered."
+            ),
         )
     return {"accepted": True}
 
@@ -921,7 +933,8 @@ async def _handle_agent_stream(
                             continue
                         yield (
                             "event: desktop_action_request\n"
-                            f"data: {json.dumps(action_request, ensure_ascii=False)}\n\n"
+                            f"data: {json.dumps(action_request, ensure_ascii=False)}"
+                            "\n\n"
                         )
                     response = await agent_task
                 finally:
