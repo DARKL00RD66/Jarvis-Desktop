@@ -17,10 +17,13 @@ from openjarvis.tools.desktop_control import (
 
 
 def test_action_schema_requires_exact_operation_parameters():
-    params, confirmation = _validate_parameters("write_text_file", {
-        "path": "C:\\Temp\\note.txt",
-        "content": "",
-    })
+    params, confirmation = _validate_parameters(
+        "write_text_file",
+        {
+            "path": "C:\\Temp\\note.txt",
+            "content": "",
+        },
+    )
     assert params["overwrite"] is False
     assert confirmation is True
 
