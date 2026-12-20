@@ -54,10 +54,14 @@ fn selected_foreground_window(window_handle: isize) -> Result<(HWND, RECT), Stri
     }
 }
 
+fn window_contains_point(bounds: &RECT, x: i32, y: i32) -> bool {
+    x >= bounds.left && y >= bounds.top && x < bounds.right && y < bounds.bottom
+}
+
 fn validate_window_point(window_handle: isize, x: i32, y: i32) -> Result<HWND, String> {
     validate_screen_point(x, y)?;
     let (target, bounds) = selected_foreground_window(window_handle)?;
-    if x < bounds.left || y < bounds.top || x >= bounds.right || y >= bounds.bottom {
+    if !window_contains_point(&bounds, x, y) {
         return Err("Pointer coordinates must be inside the selected foreground window.".into());
     }
     Ok(target)
@@ -96,9 +100,7 @@ pub fn click_pointer(
     unsafe { SetCursorPos(x, y) }
         .map_err(|error| format!("Windows could not position the pointer: {error}"))?;
     action.ensure_active()?;
-    if unsafe { GetForegroundWindow() } != target {
-        return Err("The selected foreground window changed before the click.".into());
-    }
+    validate_window_point(window_handle, x, y)?;
     let inputs = [
         INPUT {
             r#type: INPUT_TYPE(0),
@@ -155,7 +157,8 @@ pub fn type_text(
         action.ensure_active()?;
         if unsafe { GetForegroundWindow() } != target {
             return Err(
-                "The selected foreground window changed; remaining text input was cancelled.".into(),
+                "The selected foreground window changed; remaining text input was cancelled."
+                    .into(),
             );
         }
         let mut inputs = Vec::with_capacity(batch.len() * 2);
@@ -191,4 +194,25 @@ pub fn type_text(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pointer_coordinates_must_stay_inside_the_selected_window_bounds() {
+        let bounds = RECT {
+            left: 100,
+            top: 50,
+            right: 500,
+            bottom: 350,
+        };
+        assert!(window_contains_point(&bounds, 100, 50));
+        assert!(window_contains_point(&bounds, 499, 349));
+        assert!(!window_contains_point(&bounds, 99, 50));
+        assert!(!window_contains_point(&bounds, 100, 49));
+        assert!(!window_contains_point(&bounds, 500, 349));
+        assert!(!window_contains_point(&bounds, 499, 350));
+    }
 }
