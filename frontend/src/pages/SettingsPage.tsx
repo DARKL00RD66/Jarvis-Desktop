@@ -41,6 +41,14 @@ import {
   getDesktopWindows,
   activateDesktopWindow,
   launchDesktopApplication,
+  listDesktopDirectory,
+  readDesktopTextFile,
+  createDesktopDirectory,
+  writeDesktopTextFile,
+  copyDesktopFile,
+  moveDesktopFile,
+  deleteDesktopFile,
+  deleteEmptyDesktopDirectory,
   inspectDesktopWindow,
   type DesktopWindowInfo,
   type DesktopElementInfo,
@@ -500,6 +508,101 @@ function DesktopInspectionSection() {
           No titled visible windows were found.
         </p>
       )}
+      {error && <p role="alert" className="text-xs mt-2" style={{ color: 'var(--color-error)' }}>{error}</p>}
+    </Section>
+  );
+}
+
+
+function DesktopFileOperations() {
+  const [directory, setDirectory] = useState('');
+  const [entries, setEntries] = useState<Array<{ name: string; path: string; is_directory: boolean; size: number }>>([]);
+  const [selectedPath, setSelectedPath] = useState('');
+  const [content, setContent] = useState('');
+  const [writePath, setWritePath] = useState('');
+  const [overwriteFile, setOverwriteFile] = useState(false);
+  const [folderPath, setFolderPath] = useState('');
+  const [destination, setDestination] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  if (!isTauri()) return null;
+  const run = async (task: () => Promise<unknown>) => {
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const result = await task();
+      setMessage(typeof result === 'string' ? result : 'Operation completed.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const refresh = () => void run(async () => {
+    const result = await listDesktopDirectory(directory);
+    setEntries(result);
+    return `Loaded ${result.length} entries (maximum 500).`;
+  });
+
+  return (
+    <Section title="Desktop — local file operations">
+      <p className="text-[11px] mb-2" style={{ color: 'var(--color-text-tertiary)' }}>
+        Local absolute paths only. Reads are limited to UTF-8 text files up to 1 MiB. Folder listing is capped at 500 entries. Copy, move and delete affect individual files; folder deletion is allowed only when empty. No recursive operations.
+      </p>
+      <div className="flex gap-2 mb-2">
+        <input value={directory} onChange={(e) => setDirectory(e.target.value)} placeholder="C:\\Users\\...\\Documents"
+          aria-label="Folder path" className="min-w-0 flex-1 rounded-lg px-3 py-2 text-xs"
+          style={{ background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+        <button type="button" disabled={busy || !directory.trim()} onClick={refresh}
+          className="px-3 py-2 rounded-lg text-xs disabled:opacity-40" style={{ background: 'var(--color-accent)', color: 'white' }}>
+          List
+        </button>
+      </div>
+      {entries.length > 0 && <div className="max-h-44 overflow-y-auto rounded-lg p-2 mb-3 grid gap-1" style={{ background: 'var(--color-bg-tertiary)' }}>
+        {entries.map((entry) => <button key={entry.path} type="button" onClick={() => { setSelectedPath(entry.path); if (!entry.is_directory) setWritePath(entry.path); }}
+          className="text-left flex gap-2 items-center rounded px-2 py-1 text-xs" style={{ color: selectedPath === entry.path ? 'var(--color-accent)' : 'var(--color-text)' }}>
+          <span>{entry.is_directory ? '📁' : '📄'}</span><span className="truncate flex-1">{entry.name}</span>
+          {!entry.is_directory && <span className="text-[10px]" style={{ color: 'var(--color-text-tertiary)' }}>{entry.size} B</span>}
+        </button>)}
+      </div>}
+      <div className="grid gap-2">
+        <div className="flex flex-wrap gap-2">
+          <input value={selectedPath} onChange={(e) => setSelectedPath(e.target.value)} placeholder="Full path to read or delete"
+            className="min-w-0 flex-1 rounded-lg px-3 py-2 text-xs" style={{ background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+          <button type="button" disabled={busy || !selectedPath.trim()} onClick={() => void run(async () => { const text = await readDesktopTextFile(selectedPath); setContent(text); setWritePath(selectedPath); return 'Text file loaded.'; })}
+            className="px-3 py-2 rounded-lg text-xs disabled:opacity-40" style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)' }}>Read text</button>
+          <button type="button" disabled={busy || !selectedPath.trim()} onClick={() => { if (!window.confirm('Permanently delete this individual file? This cannot be undone.\n\n' + selectedPath)) return; void run(() => deleteDesktopFile(selectedPath, true)); }}
+            className="px-3 py-2 rounded-lg text-xs disabled:opacity-40" style={{ background: 'var(--color-error)', color: 'white' }}>Delete file</button>
+          <button type="button" disabled={busy || !selectedPath.trim()} onClick={() => { if (!window.confirm('Delete this folder only if it is empty?\n\n' + selectedPath)) return; void run(() => deleteEmptyDesktopDirectory(selectedPath, true)); }}
+            className="px-3 py-2 rounded-lg text-xs disabled:opacity-40" style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)' }}>Delete empty folder</button>
+        </div>
+        <input value={writePath} onChange={(e) => setWritePath(e.target.value)} placeholder="Full path for text file"
+          className="w-full rounded-lg px-3 py-2 text-xs" style={{ background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+        <textarea value={content} onChange={(e) => setContent(e.target.value)} rows={4} placeholder="Text file content (maximum 1 MiB)"
+          className="w-full rounded-lg px-3 py-2 text-xs" style={{ background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+        <div className="flex flex-wrap gap-2">
+          <label className="flex items-center gap-1 text-xs" style={{ color: 'var(--color-text-secondary)' }}>
+            <input type="checkbox" checked={overwriteFile} onChange={(e) => setOverwriteFile(e.target.checked)} /> Allow overwrite
+          </label>
+          <button type="button" disabled={busy || !writePath.trim()} onClick={() => { if (!window.confirm((overwriteFile ? 'Create or overwrite' : 'Create without replacing') + ' this text file?\n\n' + writePath)) return; void run(() => writeDesktopTextFile(writePath, content, overwriteFile, true)); }}
+            className="px-3 py-2 rounded-lg text-xs disabled:opacity-40" style={{ background: 'var(--color-accent)', color: 'white' }}>Save text file</button>
+          <input value={folderPath} onChange={(e) => setFolderPath(e.target.value)} placeholder="Full path for new folder"
+            className="min-w-0 flex-1 rounded-lg px-3 py-2 text-xs" style={{ background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+          <button type="button" disabled={busy || !folderPath.trim()} onClick={() => { if (!window.confirm('Create this folder?\n\n' + folderPath)) return; void run(() => createDesktopDirectory(folderPath, true)); }}
+            className="px-3 py-2 rounded-lg text-xs disabled:opacity-40" style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)' }}>Create folder</button>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <input value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="Full destination file path"
+            className="min-w-0 flex-1 rounded-lg px-3 py-2 text-xs" style={{ background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+          <button type="button" disabled={busy || !selectedPath.trim() || !destination.trim()} onClick={() => { if (!window.confirm('Copy this individual file to the destination? An existing file may be overwritten.\n\n' + selectedPath + '\n→ ' + destination)) return; void run(() => copyDesktopFile(selectedPath, destination, true)); }}
+            className="px-3 py-2 rounded-lg text-xs disabled:opacity-40" style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)' }}>Copy file</button>
+          <button type="button" disabled={busy || !selectedPath.trim() || !destination.trim()} onClick={() => { if (!window.confirm('Move this individual file? Existing destinations are never replaced.\n\n' + selectedPath + '\n→ ' + destination)) return; void run(() => moveDesktopFile(selectedPath, destination, true)); }}
+            className="px-3 py-2 rounded-lg text-xs disabled:opacity-40" style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)' }}>Move file</button>
+        </div>
+      </div>
+      {busy && <p className="text-xs mt-2" style={{ color: 'var(--color-text-secondary)' }}>Working…</p>}
+      {message && <p role="status" className="text-xs mt-2 break-all" style={{ color: 'var(--color-text-secondary)' }}>{message}</p>}
       {error && <p role="alert" className="text-xs mt-2" style={{ color: 'var(--color-error)' }}>{error}</p>}
     </Section>
   );
@@ -1432,6 +1535,7 @@ export function SettingsPage() {
 
           {/* Speech */}
           <DesktopInspectionSection />
+          <DesktopFileOperations />
           <Section title="Speech">
             <SettingRow label="Speech-to-Text" description="Enable microphone input for voice dictation">
               <button

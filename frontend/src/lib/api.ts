@@ -1425,6 +1425,38 @@ export async function launchDesktopApplication(identifier: string, confirmed: bo
   return invoke<string>('launch_desktop_application', { identifier: normalized, confirmed });
 }
 
+
+export interface DesktopFileEntry { name: string; path: string; is_directory: boolean; size: number; }
+async function invokeDesktopFile<T>(command: string, args: Record<string, unknown>): Promise<T> {
+  if (!isTauri()) throw new Error('File operations are available in the Windows desktop app only.');
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<T>(command, args);
+}
+export function listDesktopDirectory(path: string): Promise<DesktopFileEntry[]> {
+  return invokeDesktopFile('list_desktop_directory', { path });
+}
+export function readDesktopTextFile(path: string): Promise<string> {
+  return invokeDesktopFile('read_desktop_text_file', { path });
+}
+export function createDesktopDirectory(path: string, confirmed: boolean): Promise<string> {
+  return invokeDesktopFile('create_desktop_directory', { path, confirmed });
+}
+export function writeDesktopTextFile(path: string, content: string, overwrite: boolean, confirmed: boolean): Promise<string> {
+  return invokeDesktopFile('write_desktop_text_file', { path, content, overwrite, confirmed });
+}
+export function copyDesktopFile(source: string, destination: string, confirmed: boolean): Promise<string> {
+  return invokeDesktopFile('copy_desktop_file', { source, destination, confirmed });
+}
+export function moveDesktopFile(source: string, destination: string, confirmed: boolean): Promise<string> {
+  return invokeDesktopFile('move_desktop_file', { source, destination, confirmed });
+}
+export function deleteDesktopFile(path: string, confirmed: boolean): Promise<void> {
+  return invokeDesktopFile('delete_desktop_file', { path, confirmed });
+}
+export function deleteEmptyDesktopDirectory(path: string, confirmed: boolean): Promise<void> {
+  return invokeDesktopFile('delete_empty_desktop_directory', { path, confirmed });
+}
+
 // ---------------------------------------------------------------------------
 // On-demand Windows UI Automation inspection (read-only)
 // ---------------------------------------------------------------------------

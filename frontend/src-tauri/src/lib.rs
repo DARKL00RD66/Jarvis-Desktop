@@ -4,6 +4,8 @@ mod desktop_apps;
 mod desktop_automation;
 mod desktop_control;
 #[cfg(target_os = "windows")]
+mod desktop_files;
+#[cfg(target_os = "windows")]
 mod desktop_input;
 #[cfg(target_os = "windows")]
 mod desktop_windows;
@@ -4492,6 +4494,155 @@ fn desktop_click_pointer(
 ) -> Result<(), String> {
     Err("Desktop input is available on Windows only.".into())
 }
+
+// ---------------------------------------------------------------------------
+// Scoped local file operations
+// ---------------------------------------------------------------------------
+
+#[cfg(target_os = "windows")]
+#[tauri::command]
+async fn list_desktop_directory(app: tauri::AppHandle, path: String) -> Result<Vec<desktop_files::DesktopFileEntry>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let action = desktop_control::begin_action("Listing a folder")?;
+        let _ = emit_desktop_control_status(&app);
+        let result = desktop_files::list_directory(&path, &action);
+        drop(action);
+        let _ = emit_desktop_control_status(&app);
+        result
+    }).await.map_err(|error| format!("File operation worker failed: {error}"))?
+}
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+fn list_desktop_directory(_app: tauri::AppHandle, _path: String) -> Result<Vec<serde_json::Value>, String> {
+    Err("File operations are available on Windows only.".into())
+}
+
+#[cfg(target_os = "windows")]
+#[tauri::command]
+async fn read_desktop_text_file(app: tauri::AppHandle, path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let action = desktop_control::begin_action("Reading a text file")?;
+        let _ = emit_desktop_control_status(&app);
+        let result = desktop_files::read_text_file(&path, &action);
+        drop(action);
+        let _ = emit_desktop_control_status(&app);
+        result
+    }).await.map_err(|error| format!("File operation worker failed: {error}"))?
+}
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+fn read_desktop_text_file(_app: tauri::AppHandle, _path: String) -> Result<String, String> {
+    Err("File operations are available on Windows only.".into())
+}
+
+#[cfg(target_os = "windows")]
+#[tauri::command]
+async fn create_desktop_directory(app: tauri::AppHandle, path: String, confirmed: bool) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let action = desktop_control::begin_action("Creating a folder")?;
+        let _ = emit_desktop_control_status(&app);
+        let result = desktop_files::create_directory(&path, confirmed, &action);
+        drop(action);
+        let _ = emit_desktop_control_status(&app);
+        result
+    }).await.map_err(|error| format!("File operation worker failed: {error}"))?
+}
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+fn create_desktop_directory(_app: tauri::AppHandle, _path: String, _confirmed: bool) -> Result<String, String> {
+    Err("File operations are available on Windows only.".into())
+}
+
+#[cfg(target_os = "windows")]
+#[tauri::command]
+async fn write_desktop_text_file(app: tauri::AppHandle, path: String, content: String, overwrite: bool, confirmed: bool) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let action = desktop_control::begin_action("Writing a text file")?;
+        let _ = emit_desktop_control_status(&app);
+        let result = desktop_files::write_text_file(&path, &content, overwrite, confirmed, &action);
+        drop(action);
+        let _ = emit_desktop_control_status(&app);
+        result
+    }).await.map_err(|error| format!("File operation worker failed: {error}"))?
+}
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+fn write_desktop_text_file(_app: tauri::AppHandle, _path: String, _content: String, _overwrite: bool, _confirmed: bool) -> Result<String, String> {
+    Err("File operations are available on Windows only.".into())
+}
+
+#[cfg(target_os = "windows")]
+#[tauri::command]
+async fn copy_desktop_file(app: tauri::AppHandle, source: String, destination: String, confirmed: bool) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let action = desktop_control::begin_action("Copying a file")?;
+        let _ = emit_desktop_control_status(&app);
+        let result = desktop_files::copy_file(&source, &destination, confirmed, &action);
+        drop(action);
+        let _ = emit_desktop_control_status(&app);
+        result
+    }).await.map_err(|error| format!("File operation worker failed: {error}"))?
+}
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+fn copy_desktop_file(_app: tauri::AppHandle, _source: String, _destination: String, _confirmed: bool) -> Result<String, String> {
+    Err("File operations are available on Windows only.".into())
+}
+
+#[cfg(target_os = "windows")]
+#[tauri::command]
+async fn move_desktop_file(app: tauri::AppHandle, source: String, destination: String, confirmed: bool) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let action = desktop_control::begin_action("Moving a file")?;
+        let _ = emit_desktop_control_status(&app);
+        let result = desktop_files::move_file(&source, &destination, confirmed, &action);
+        drop(action);
+        let _ = emit_desktop_control_status(&app);
+        result
+    }).await.map_err(|error| format!("File operation worker failed: {error}"))?
+}
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+fn move_desktop_file(_app: tauri::AppHandle, _source: String, _destination: String, _confirmed: bool) -> Result<String, String> {
+    Err("File operations are available on Windows only.".into())
+}
+
+#[cfg(target_os = "windows")]
+#[tauri::command]
+async fn delete_desktop_file(app: tauri::AppHandle, path: String, confirmed: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let action = desktop_control::begin_action("Deleting a file")?;
+        let _ = emit_desktop_control_status(&app);
+        let result = desktop_files::delete_file(&path, confirmed, &action);
+        drop(action);
+        let _ = emit_desktop_control_status(&app);
+        result
+    }).await.map_err(|error| format!("File operation worker failed: {error}"))?
+}
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+fn delete_desktop_file(_app: tauri::AppHandle, _path: String, _confirmed: bool) -> Result<(), String> {
+    Err("File operations are available on Windows only.".into())
+}
+
+#[cfg(target_os = "windows")]
+#[tauri::command]
+async fn delete_empty_desktop_directory(app: tauri::AppHandle, path: String, confirmed: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let action = desktop_control::begin_action("Deleting an empty folder")?;
+        let _ = emit_desktop_control_status(&app);
+        let result = desktop_files::delete_empty_directory(&path, confirmed, &action);
+        drop(action);
+        let _ = emit_desktop_control_status(&app);
+        result
+    }).await.map_err(|error| format!("File operation worker failed: {error}"))?
+}
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+fn delete_empty_desktop_directory(_app: tauri::AppHandle, _path: String, _confirmed: bool) -> Result<(), String> {
+    Err("File operations are available on Windows only.".into())
+}
+
 // App entry point
 // ---------------------------------------------------------------------------
 
@@ -4766,6 +4917,14 @@ pub fn run() {
             get_foreground_desktop_window,
             activate_desktop_window,
             launch_desktop_application,
+            list_desktop_directory,
+            read_desktop_text_file,
+            create_desktop_directory,
+            write_desktop_text_file,
+            copy_desktop_file,
+            move_desktop_file,
+            delete_desktop_file,
+            delete_empty_desktop_directory,
             inspect_desktop_window,
             focus_desktop_element,
             invoke_desktop_button,
