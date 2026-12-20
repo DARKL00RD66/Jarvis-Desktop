@@ -6,9 +6,6 @@ import json
 from typing import Any
 
 from openjarvis.core.types import ToolResult
-from openjarvis.server.desktop_action_bridge import (
-    get_current_desktop_action_session,
-)
 from openjarvis.tools._stubs import BaseTool, ToolSpec
 
 
@@ -275,6 +272,11 @@ class DesktopActionTool(BaseTool):
         )
 
     def execute(self, **params: Any) -> ToolResult:
+        # Keep the tool layer independent of the server at import time.
+        from openjarvis.server.desktop_action_bridge import (
+            get_current_desktop_action_session,
+        )
+
         operation = params.get("operation")
         try:
             if set(params) != {"operation", "parameters"}:
