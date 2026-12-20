@@ -159,47 +159,59 @@ def _action_summary(operation: str, parameters: dict[str, Any]) -> str:
         "expected_automation_id"
     )
     labels = {
-        "list_windows": "List visible desktop windows",
-        "foreground_window": "Read the foreground desktop window",
-        "inspect_window": (
+        "list_windows": lambda: "List visible desktop windows",
+        "foreground_window": lambda: "Read the foreground desktop window",
+        "inspect_window": lambda: (
             f"Inspect UI controls in window {parameters['window_handle']}"
         ),
-        "activate_window": f"Switch to window {parameters['window_handle']}",
-        "launch_application": f"Launch application {parameters['identifier']}",
-        "list_directory": (
+        "activate_window": lambda: (
+            f"Switch to window {parameters['window_handle']}"
+        ),
+        "launch_application": lambda: (
+            f"Launch application {parameters['identifier']}"
+        ),
+        "list_directory": lambda: (
             f"Share file and folder names from {parameters['path']} "
             "with the active AI conversation"
         ),
-        "read_text_file": (
+        "read_text_file": lambda: (
             f"Read {parameters['path']} and share its contents with "
             "the active AI conversation"
         ),
-        "create_directory": f"Create folder {parameters['path']}",
-        "write_text_file": (
+        "create_directory": lambda: f"Create folder {parameters['path']}",
+        "write_text_file": lambda: (
             f"{'Overwrite' if parameters.get('overwrite') else 'Write'} "
             f"text file {parameters['path']}; content preview: "
             f"{parameters['content'][:140]!r}"
         ),
-        "copy_file": (
+        "copy_file": lambda: (
             f"Copy {parameters['source']} to {parameters['destination']}; "
             "replace the destination if it already exists"
         ),
-        "move_file": (f"Move {parameters['source']} to {parameters['destination']}"),
-        "delete_file": f"Delete file {parameters['path']}",
-        "delete_empty_directory": f"Delete empty folder {parameters['path']}",
-        "focus_element": (
+        "move_file": lambda: (
+            f"Move {parameters['source']} to {parameters['destination']}"
+        ),
+        "delete_file": lambda: f"Delete file {parameters['path']}",
+        "delete_empty_directory": lambda: (
+            f"Delete empty folder {parameters['path']}"
+        ),
+        "focus_element": lambda: (
             f"Focus '{control_name}' in window {parameters['window_handle']}"
         ),
-        "invoke_button": (
+        "invoke_button": lambda: (
             f"Activate button '{control_name}' in window {parameters['window_handle']}"
         ),
-        "type_text": (
+        "type_text": lambda: (
             f"Type this text into the foreground window: {parameters['text'][:140]!r}"
         ),
-        "move_pointer": f"Move the pointer to ({parameters['x']}, {parameters['y']})",
-        "click_pointer": f"Click once at ({parameters['x']}, {parameters['y']})",
+        "move_pointer": lambda: (
+            f"Move the pointer to ({parameters['x']}, {parameters['y']})"
+        ),
+        "click_pointer": lambda: (
+            f"Click once at ({parameters['x']}, {parameters['y']})"
+        ),
     }
-    return labels[operation][:500]
+    return labels[operation]()[:500]
 
 
 class DesktopActionTool(BaseTool):
