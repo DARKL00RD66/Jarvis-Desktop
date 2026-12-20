@@ -64,6 +64,32 @@ def test_python_identical_call_warnings_are_independent_for_different_arguments(
 
 
 @pytest.mark.parametrize("backend", ["python", "rust"])
+@pytest.mark.parametrize("backend", ["python", "rust"])
+def test_distinct_calls_to_one_tool_are_not_mistaken_for_ping_pong(backend):
+    from openjarvis.agents.loop_guard import LoopGuard, LoopGuardConfig
+
+    guard = LoopGuard(
+        LoopGuardConfig(
+            max_identical_calls=100,
+            poll_tool_budget=16,
+            tool_poll_budgets={"desktop_action": 16},
+            ping_pong_window=4,
+            warn_before_block=False,
+        )
+    )
+    if backend == "python":
+        guard._rust_impl = None
+    elif guard._rust_impl is None:
+        pytest.skip("Rust extension unavailable")
+
+    verdicts = [
+        guard.check_call("desktop_action", f"operation-{index}")
+        for index in range(8)
+    ]
+
+    assert all(not verdict.blocked and not verdict.warned for verdict in verdicts)
+
+
 def test_desktop_action_has_a_larger_per_tool_budget_than_common_tools(backend):
     from openjarvis.agents.loop_guard import LoopGuard, LoopGuardConfig
 

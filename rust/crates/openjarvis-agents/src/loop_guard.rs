@@ -149,6 +149,18 @@ mod tests {
     }
 
     #[test]
+    fn test_distinct_calls_to_one_tool_are_not_ping_pong() {
+        let mut guard = LoopGuard::new(100, 2, 16);
+        for index in 0..8 {
+            assert!(
+                guard
+                    .check_with_budget("desktop_action", &format!("operation-{index}"), 16)
+                    .is_none()
+            );
+        }
+    }
+
+    #[test]
     fn test_poll_budget_is_per_tool() {
         let mut guard = LoopGuard::new(1000, 100, 2);
         assert!(guard.check("tool_a", "a1").is_none());

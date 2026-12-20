@@ -249,7 +249,9 @@ class LoopGuard:
             if n >= period * 2:
                 tail = seq[-period * 2 :]
                 pattern = tail[:period]
-                if all(tail[i] == pattern[i % period] for i in range(len(tail))):
+                if len(set(pattern)) > 1 and all(
+                    tail[i] == pattern[i % period] for i in range(len(tail))
+                ):
                     return True
         return False
 
