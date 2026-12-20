@@ -18,6 +18,7 @@ from openjarvis.server.desktop_action_bridge import (
     set_current_desktop_action_session,
 )
 from openjarvis.tools._stubs import BaseTool, ToolSpec
+from openjarvis.tools.desktop_control import DesktopActionTool
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -1195,3 +1196,131 @@ def test_parallel_tool_calls_preserve_chat_scoped_contextvars():
     assert result.content == "Done."
     assert len(result.tool_results) == 2
     assert [item.content for item in result.tool_results] == ["present", "present"]
+
+
+
+def test_native_desktop_workflow_uses_results_between_model_turns():
+    executed = []
+
+    class FakeDesktopSession:
+        def request(self, action, parameters, **kwargs):
+            executed.append((action, dict(parameters), dict(kwargs)))
+            results = {
+                "launch_application": {"launched": "notepad"},
+                "list_windows": [{"handle": 314, "title": "Notepad"}],
+                "activate_window": {"activated": True},
+                "type_text": None,
+            }
+            return {
+                "approved": True,
+                "success": True,
+                "result": results[action],
+                "error": "",
+            }
+
+    engine = MagicMock()
+    engine.engine_id = "mock"
+    engine.generate.side_effect = [
+        {
+            "content": "",
+            "tool_calls": [
+                {
+                    "id": "launch_notepad",
+                    "name": "desktop_action",
+                    "arguments": (
+                        '{"operation":"launch_application",'
+                        '"parameters":{"identifier":"notepad"}}'
+                    ),
+                }
+            ],
+            "usage": {"prompt_tokens": 5, "completion_tokens": 3, "total_tokens": 8},
+            "model": "test-model",
+            "finish_reason": "tool_calls",
+        },
+        {
+            "content": "",
+            "tool_calls": [
+                {
+                    "id": "find_notepad",
+                    "name": "desktop_action",
+                    "arguments": (
+                        '{"operation":"list_windows","parameters":{}}'
+                    ),
+                }
+            ],
+            "usage": {"prompt_tokens": 8, "completion_tokens": 3, "total_tokens": 11},
+            "model": "test-model",
+            "finish_reason": "tool_calls",
+        },
+        {
+            "content": "",
+            "tool_calls": [
+                {
+                    "id": "focus_notepad",
+                    "name": "desktop_action",
+                    "arguments": (
+                        '{"operation":"activate_window",'
+                        '"parameters":{"window_handle":314}}'
+                    ),
+                }
+            ],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 3, "total_tokens": 13},
+            "model": "test-model",
+            "finish_reason": "tool_calls",
+        },
+        {
+            "content": "",
+            "tool_calls": [
+                {
+                    "id": "type_note",
+                    "name": "desktop_action",
+                    "arguments": (
+                        '{"operation":"type_text",'
+                        '"parameters":{"text":"Drafted with Jarvis"}}'
+                    ),
+                }
+            ],
+            "usage": {"prompt_tokens": 12, "completion_tokens": 3, "total_tokens": 15},
+            "model": "test-model",
+            "finish_reason": "tool_calls",
+        },
+        {
+            "content": "Notepad is open and the text was entered.",
+            "usage": {"prompt_tokens": 16, "completion_tokens": 8, "total_tokens": 24},
+            "model": "test-model",
+            "finish_reason": "stop",
+        },
+    ]
+
+    agent = OrchestratorAgent(
+        engine,
+        "test-model",
+        tools=[DesktopActionTool()],
+        parallel_tools=True,
+    )
+    session = FakeDesktopSession()
+    token = set_current_desktop_action_session(session)
+    try:
+        result = agent.run("Open Notepad and enter a short note.")
+    finally:
+        reset_current_desktop_action_session(token)
+
+    assert result.content == "Notepad is open and the text was entered."
+    assert result.turns == 5
+    assert len(result.tool_results) == 4
+    assert all(item.success for item in result.tool_results)
+    assert [item[0] for item in executed] == [
+        "launch_application",
+        "list_windows",
+        "activate_window",
+        "type_text",
+    ]
+    assert executed[2][1] == {"window_handle": 314}
+    assert executed[1][2]["requires_confirmation"] is False
+    assert all(executed[index][2]["requires_confirmation"] for index in (0, 2, 3))
+
+    third_turn_messages = engine.generate.call_args_list[2].args[0]
+    assert any(
+        message.role == Role.TOOL and "314" in message.content
+        for message in third_turn_messages
+    )
