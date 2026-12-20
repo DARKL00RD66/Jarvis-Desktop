@@ -1254,7 +1254,16 @@ def test_native_desktop_workflow_uses_results_between_model_turns():
             executed.append((action, dict(parameters), dict(kwargs)))
             results = {
                 "launch_application": {"launched": "notepad"},
-                "list_windows": [{"handle": 314, "title": "Notepad"}],
+                "list_windows": [
+                    {
+                        "handle": 314,
+                        "title": "Notepad",
+                        "left": 100,
+                        "top": 80,
+                        "right": 900,
+                        "bottom": 700,
+                    }
+                ],
                 "activate_window": {"activated": True},
                 "type_text": None,
             }
@@ -1362,6 +1371,10 @@ def test_native_desktop_workflow_uses_results_between_model_turns():
         "type_text",
     ]
     assert executed[2][1] == {"window_handle": 314}
+    assert executed[3][1] == {
+        "window_handle": 314,
+        "text": "Drafted with Jarvis",
+    }
     assert executed[1][2]["requires_confirmation"] is False
     assert all(executed[index][2]["requires_confirmation"] for index in (0, 2, 3))
 
