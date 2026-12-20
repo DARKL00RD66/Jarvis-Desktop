@@ -204,6 +204,11 @@ export async function handleDesktopActionRequest(
   }
 
   if (signal?.aborted) {
+    await submitResult(request, {
+      approved: false,
+      success: false,
+      error: 'Chat was cancelled.',
+    });
     return { approved: false, success: false, error: 'Chat was cancelled.' };
   }
 
