@@ -24,13 +24,11 @@ def test_desktop_tool_description_requires_one_action_per_model_turn():
         in description
     )
     assert (
-        "Inspect each result and revise the remaining plan when needed."
-        in description
+        "Inspect each result and revise the remaining plan when needed." in description
     )
     assert (
         "If an action fails, is declined or is cancelled, do not claim completion "
-        "or continue as if it succeeded."
-        in description
+        "or continue as if it succeeded." in description
     )
 
 
