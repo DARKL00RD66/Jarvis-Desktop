@@ -53,6 +53,35 @@ def test_action_schema_requires_exact_operation_parameters():
         raise AssertionError("unknown parameters must be rejected")
 
 
+def test_text_and_pointer_input_require_an_explicit_window_scope():
+    text_params, text_confirmation = _validate_parameters(
+        "type_text",
+        {"window_handle": 314, "text": "Hello"},
+    )
+    assert text_params == {"window_handle": 314, "text": "Hello"}
+    assert text_confirmation is True
+
+    for operation, parameters in (
+        ("type_text", {"text": "Hello"}),
+        ("move_pointer", {"x": 10, "y": 10}),
+        ("click_pointer", {"x": 10, "y": 10}),
+    ):
+        try:
+            _validate_parameters(operation, parameters)
+        except ValueError as exc:
+            assert "Missing parameter" in str(exc)
+            assert "window_handle" in str(exc)
+        else:
+            raise AssertionError(f"{operation} must require a target window")
+
+    pointer_params, pointer_confirmation = _validate_parameters(
+        "click_pointer",
+        {"window_handle": 314, "x": 250, "y": 120},
+    )
+    assert pointer_params["window_handle"] == 314
+    assert pointer_confirmation is True
+
+
 def test_button_activation_is_limited_to_standard_button_controls():
     base = {
         "window_handle": 100,
@@ -171,6 +200,21 @@ def test_reading_local_content_requires_user_approval():
     assert inspect_requires_confirmation is True
     assert read_requires_confirmation is True
     assert listing_requires_confirmation is False
+
+
+def test_text_and_pointer_summaries_name_the_target_window():
+    assert "window 314" in _action_summary(
+        "type_text",
+        {"window_handle": 314, "text": "Hello"},
+    )
+    assert "inside window 314" in _action_summary(
+        "move_pointer",
+        {"window_handle": 314, "x": 20, "y": 30},
+    )
+    assert "inside window 314" in _action_summary(
+        "click_pointer",
+        {"window_handle": 314, "x": 20, "y": 30},
+    )
 
 
 def test_copy_summary_warns_that_existing_destination_is_replaced():

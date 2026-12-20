@@ -1321,7 +1321,8 @@ def test_native_desktop_workflow_uses_results_between_model_turns():
                     "name": "desktop_action",
                     "arguments": (
                         '{"operation":"type_text",'
-                        '"parameters":{"text":"Drafted with Jarvis"}}'
+                        '"parameters":{"window_handle":314,'
+                        '"text":"Drafted with Jarvis"}}'
                     ),
                 }
             ],

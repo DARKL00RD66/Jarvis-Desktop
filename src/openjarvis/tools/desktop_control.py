@@ -61,9 +61,9 @@ _ACTION_RULES: dict[str, tuple[set[str], set[str], bool]] = {
         },
         True,
     ),
-    "type_text": ({"text"}, {"text"}, True),
-    "move_pointer": ({"x", "y"}, {"x", "y"}, True),
-    "click_pointer": ({"x", "y"}, {"x", "y"}, True),
+    "type_text": ({"window_handle", "text"}, {"window_handle", "text"}, True),
+    "move_pointer": ({"window_handle", "x", "y"}, {"window_handle", "x", "y"}, True),
+    "click_pointer": ({"window_handle", "x", "y"}, {"window_handle", "x", "y"}, True),
 }
 
 _INTEGER_FIELDS = {
@@ -196,13 +196,16 @@ def _action_summary(operation: str, parameters: dict[str, Any]) -> str:
             f"Activate button '{control_name}' in window {parameters['window_handle']}"
         ),
         "type_text": lambda: (
-            f"Type this text into the foreground window: {parameters['text'][:140]!r}"
+            f"Type text into selected window {parameters['window_handle']}: "
+            f"{parameters['text'][:140]!r}"
         ),
         "move_pointer": lambda: (
-            f"Move the pointer to ({parameters['x']}, {parameters['y']})"
+            f"Move the pointer to ({parameters['x']}, {parameters['y']}) "
+            f"inside window {parameters['window_handle']}"
         ),
         "click_pointer": lambda: (
-            f"Click once at ({parameters['x']}, {parameters['y']})"
+            f"Click once at ({parameters['x']}, {parameters['y']}) "
+            f"inside window {parameters['window_handle']}"
         ),
     }
     return labels[operation]()[:500]
@@ -230,9 +233,12 @@ class DesktopActionTool(BaseTool):
                 "move_file {source, destination} ; delete_file {path} ; "
                 "delete_empty_directory {path} ; focus_element and invoke_button "
                 "{window_handle, element_index, expected_name, expected_automation_id, "
-                "expected_control_type} ; type_text {text} ; "
+                "expected_control_type} ; type_text {window_handle, text} ; "
                 "move_pointer and click_pointer "
-                "{x, y}. For a control, provide an empty string for the "
+                "{window_handle, x, y}. These input operations fail closed "
+                "unless the selected window is still foreground; pointer "
+                "coordinates are absolute screen coordinates inside that "
+                "window's bounds. For a control, provide an empty string for the "
                 "unused name or automation "
                 "ID; at least one must identify it. invoke_button "
                 "accepts only standard Button "

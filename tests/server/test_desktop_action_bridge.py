@@ -104,7 +104,7 @@ def test_closing_session_releases_waiting_tool_thread():
         def worker():
             output["response"] = session.request(
                 "click_pointer",
-                {"x": 10, "y": 10},
+                {"window_handle": 123, "x": 10, "y": 10},
                 summary="Click",
                 requires_confirmation=True,
                 timeout=5,
