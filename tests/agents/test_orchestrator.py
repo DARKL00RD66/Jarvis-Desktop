@@ -1198,7 +1198,6 @@ def test_parallel_tool_calls_preserve_chat_scoped_contextvars():
     assert [item.content for item in result.tool_results] == ["present", "present"]
 
 
-
 def test_native_desktop_workflow_uses_results_between_model_turns():
     executed = []
 
@@ -1243,9 +1242,7 @@ def test_native_desktop_workflow_uses_results_between_model_turns():
                 {
                     "id": "find_notepad",
                     "name": "desktop_action",
-                    "arguments": (
-                        '{"operation":"list_windows","parameters":{}}'
-                    ),
+                    "arguments": ('{"operation":"list_windows","parameters":{}}'),
                 }
             ],
             "usage": {"prompt_tokens": 8, "completion_tokens": 3, "total_tokens": 11},
