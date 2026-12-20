@@ -1416,6 +1416,15 @@ export async function activateDesktopWindow(windowHandle: number): Promise<void>
   await invoke('activate_desktop_window', { windowHandle });
 }
 
+/** Launch a PATH-resolved application name or an absolute .exe path, after confirmation. */
+export async function launchDesktopApplication(identifier: string, confirmed: boolean): Promise<string> {
+  if (!isTauri()) throw new Error('Application launching is available in the desktop app only.');
+  const normalized = identifier.trim();
+  if (!normalized || normalized.length > 1024) throw new Error('Enter a valid application name or .exe path.');
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<string>('launch_desktop_application', { identifier: normalized, confirmed });
+}
+
 // ---------------------------------------------------------------------------
 // On-demand Windows UI Automation inspection (read-only)
 // ---------------------------------------------------------------------------

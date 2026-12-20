@@ -40,6 +40,7 @@ import {
   invokeDesktopButton,
   getDesktopWindows,
   activateDesktopWindow,
+  launchDesktopApplication,
   inspectDesktopWindow,
   type DesktopWindowInfo,
   type DesktopElementInfo,
@@ -266,6 +267,9 @@ function DesktopInspectionSection() {
   const [activateMessage, setActivateMessage] = useState('');
   const [controlActive, setControlActive] = useState(false);
   const [controlBusy, setControlBusy] = useState(false);
+  const [applicationIdentifier, setApplicationIdentifier] = useState('');
+  const [applicationBusy, setApplicationBusy] = useState(false);
+  const [applicationMessage, setApplicationMessage] = useState('');
 
   useEffect(() => {
     void getDesktopControlStatus().then(setControlActive).catch(() => setControlActive(false));
@@ -341,6 +345,33 @@ function DesktopInspectionSection() {
           style={{ background: controlActive ? 'var(--color-error)' : 'var(--color-accent)', color: 'white' }}>
           {controlBusy ? 'Please wait…' : controlActive ? 'Stop control' : 'Start control'}
         </button>
+      </div>
+      <div className="rounded-lg p-3 mb-3 grid gap-2" style={{ background: 'var(--color-bg-tertiary)', border: '1px solid var(--color-border)' }}>
+        <div className="text-xs font-semibold" style={{ color: 'var(--color-text)' }}>Open an application</div>
+        <p className="text-[11px]" style={{ color: 'var(--color-text-tertiary)' }}>
+          Enter an executable name available in Windows PATH (for example, notepad) or its full .exe path. Jarvis launches it without a shell or extra arguments.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <input value={applicationIdentifier} onChange={(event) => setApplicationIdentifier(event.target.value)}
+            placeholder="notepad or full path to app.exe" aria-label="Application name or executable path"
+            className="min-w-0 flex-1 rounded-lg px-3 py-2 text-xs"
+            style={{ background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} />
+          <button type="button" disabled={!controlActive || applicationBusy || !applicationIdentifier.trim()}
+            onClick={() => {
+              const identifier = applicationIdentifier.trim();
+              if (!window.confirm('Launch this executable in your current Windows session?\n\n' + identifier + '\n\nOnly this executable will be started; no command-line arguments will be passed.')) return;
+              setApplicationBusy(true); setApplicationMessage('');
+              void launchDesktopApplication(identifier, true)
+                .then(setApplicationMessage)
+                .catch((reason) => setApplicationMessage(reason instanceof Error ? reason.message : String(reason)))
+                .finally(() => setApplicationBusy(false));
+            }}
+            className="px-3 py-2 rounded-lg text-xs font-semibold disabled:opacity-40"
+            style={{ background: 'var(--color-accent)', color: 'white' }}>
+            {applicationBusy ? 'Launching…' : 'Launch'}
+          </button>
+        </div>
+        {applicationMessage && <p role="status" className="text-xs" style={{ color: 'var(--color-text-secondary)' }}>{applicationMessage}</p>}
       </div>
       <p className="text-xs mb-3" style={{ color: 'var(--color-text-tertiary)' }}>
         Lists visible windows and reads control labels on request. Focus moves only after you press Focus and confirm; field values are never read and buttons are activated only after a separate confirmation.
