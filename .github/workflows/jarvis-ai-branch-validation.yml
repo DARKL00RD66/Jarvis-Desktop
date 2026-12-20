@@ -7,6 +7,10 @@ on:
       - feature/jarvis-wakeword-engine
     paths:
       - 'frontend/**'
+      - 'src/**'
+      - 'tests/**'
+      - 'pyproject.toml'
+      - 'uv.lock'
       - 'rust/Cargo.toml'
       - 'rust/Cargo.lock'
       - 'rust/crates/**'
@@ -16,6 +20,10 @@ on:
       - main
     paths:
       - 'frontend/**'
+      - 'src/**'
+      - 'tests/**'
+      - 'pyproject.toml'
+      - 'uv.lock'
       - 'rust/Cargo.toml'
       - 'rust/Cargo.lock'
       - 'rust/crates/**'
@@ -30,6 +38,54 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  python-desktop-bridge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+
+      - name: Install test dependencies
+        run: uv sync --extra dev --extra server
+
+      - name: Lint and format changed Python modules
+        run: |
+          uv run ruff check \
+            src/openjarvis/agents/orchestrator.py \
+            src/openjarvis/server/app.py \
+            src/openjarvis/server/desktop_action_bridge.py \
+            src/openjarvis/server/routes.py \
+            src/openjarvis/tools/_stubs.py \
+            src/openjarvis/tools/desktop_control.py \
+            tests/agents/test_orchestrator.py \
+            tests/server/test_desktop_action_bridge.py \
+            tests/tools/test_desktop_control.py
+          uv run ruff format --check \
+            src/openjarvis/agents/orchestrator.py \
+            src/openjarvis/server/app.py \
+            src/openjarvis/server/desktop_action_bridge.py \
+            src/openjarvis/server/routes.py \
+            src/openjarvis/tools/_stubs.py \
+            src/openjarvis/tools/desktop_control.py \
+            tests/agents/test_orchestrator.py \
+            tests/server/test_desktop_action_bridge.py \
+            tests/tools/test_desktop_control.py
+
+      - name: Test typed native desktop bridge
+        run: |
+          uv run pytest -q \
+            tests/server/test_desktop_action_bridge.py \
+            tests/tools/test_desktop_control.py \
+            tests/agents/test_orchestrator.py
+
   windows-desktop:
     runs-on: windows-latest
     timeout-minutes: 45

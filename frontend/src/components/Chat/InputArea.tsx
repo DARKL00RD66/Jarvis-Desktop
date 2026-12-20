@@ -423,7 +423,7 @@ export function InputArea() {
             useAppStore.getState().addLogEntry({
               timestamp: Date.now(),
               level: 'info',
-              category: 'desktop',
+              category: 'tool',
               message: `Requested: ${desktopRequest.summary || desktopRequest.action}`,
             });
             const outcome = await handleDesktopActionRequest(
@@ -435,7 +435,7 @@ export function InputArea() {
               useAppStore.getState().addLogEntry({
                 timestamp: Date.now(),
                 level: 'info',
-                category: 'desktop',
+                category: 'tool',
                 message: `Completed: ${desktopRequest.summary || desktopRequest.action}`,
               });
             } else if (outcome.approved) {
@@ -443,7 +443,7 @@ export function InputArea() {
               useAppStore.getState().addLogEntry({
                 timestamp: Date.now(),
                 level: 'error',
-                category: 'desktop',
+                category: 'tool',
                 message: outcome.error || 'Desktop action failed.',
               });
             } else {
@@ -456,7 +456,7 @@ export function InputArea() {
             useAppStore.getState().addLogEntry({
               timestamp: Date.now(),
               level: 'error',
-              category: 'desktop',
+              category: 'tool',
               message,
             });
           }
