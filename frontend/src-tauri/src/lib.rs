@@ -4354,101 +4354,55 @@ fn invoke_desktop_button(
 
 #[cfg(target_os = "windows")]
 #[tauri::command]
-async fn desktop_type_text(
-    app: tauri::AppHandle,
-    text: String,
-    expected_window: isize,
-    confirmed: bool,
-) -> Result<(), String> {
+async fn desktop_type_text(app: tauri::AppHandle, text: String, confirmed: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let action = desktop_control::begin_action("Typing text")?;
         let _ = emit_desktop_control_status(&app);
-        let result = desktop_input::type_text(&text, expected_window, confirmed, &action);
+        let result = desktop_input::type_text(&text, confirmed, &action);
         drop(action);
         let _ = emit_desktop_control_status(&app);
         result
-    })
-    .await
-    .map_err(|error| format!("Desktop input worker failed: {error}"))?
+    }).await.map_err(|error| format!("Desktop input worker failed: {error}"))?
 }
-
 #[cfg(not(target_os = "windows"))]
 #[tauri::command]
-fn desktop_type_text(
-    _app: tauri::AppHandle,
-    _text: String,
-    _expected_window: isize,
-    _confirmed: bool,
-) -> Result<(), String> {
+fn desktop_type_text(_app: tauri::AppHandle, _text: String, _confirmed: bool) -> Result<(), String> {
     Err("Desktop input is available on Windows only.".into())
 }
-
 #[cfg(target_os = "windows")]
 #[tauri::command]
-async fn desktop_move_pointer(
-    app: tauri::AppHandle,
-    x: i32,
-    y: i32,
-    expected_window: isize,
-    confirmed: bool,
-) -> Result<(), String> {
+async fn desktop_move_pointer(app: tauri::AppHandle, x: i32, y: i32, confirmed: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let action = desktop_control::begin_action("Moving pointer")?;
         let _ = emit_desktop_control_status(&app);
-        let result = desktop_input::move_pointer(x, y, expected_window, confirmed, &action);
+        let result = desktop_input::move_pointer(x, y, confirmed, &action);
         drop(action);
         let _ = emit_desktop_control_status(&app);
         result
-    })
-    .await
-    .map_err(|error| format!("Desktop input worker failed: {error}"))?
+    }).await.map_err(|error| format!("Desktop input worker failed: {error}"))?
 }
-
 #[cfg(not(target_os = "windows"))]
 #[tauri::command]
-fn desktop_move_pointer(
-    _app: tauri::AppHandle,
-    _x: i32,
-    _y: i32,
-    _expected_window: isize,
-    _confirmed: bool,
-) -> Result<(), String> {
+fn desktop_move_pointer(_app: tauri::AppHandle, _x: i32, _y: i32, _confirmed: bool) -> Result<(), String> {
     Err("Desktop input is available on Windows only.".into())
 }
-
 #[cfg(target_os = "windows")]
 #[tauri::command]
-async fn desktop_click_pointer(
-    app: tauri::AppHandle,
-    x: i32,
-    y: i32,
-    expected_window: isize,
-    confirmed: bool,
-) -> Result<(), String> {
+async fn desktop_click_pointer(app: tauri::AppHandle, x: i32, y: i32, confirmed: bool) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let action = desktop_control::begin_action("Clicking pointer")?;
         let _ = emit_desktop_control_status(&app);
-        let result = desktop_input::click_pointer(x, y, expected_window, confirmed, &action);
+        let result = desktop_input::click_pointer(x, y, confirmed, &action);
         drop(action);
         let _ = emit_desktop_control_status(&app);
         result
-    })
-    .await
-    .map_err(|error| format!("Desktop input worker failed: {error}"))?
+    }).await.map_err(|error| format!("Desktop input worker failed: {error}"))?
 }
-
 #[cfg(not(target_os = "windows"))]
 #[tauri::command]
-fn desktop_click_pointer(
-    _app: tauri::AppHandle,
-    _x: i32,
-    _y: i32,
-    _expected_window: isize,
-    _confirmed: bool,
-) -> Result<(), String> {
+fn desktop_click_pointer(_app: tauri::AppHandle, _x: i32, _y: i32, _confirmed: bool) -> Result<(), String> {
     Err("Desktop input is available on Windows only.".into())
 }
-
 // App entry point
 // ---------------------------------------------------------------------------
 
