@@ -1,6 +1,6 @@
-mod desktop_control;
 #[cfg(target_os = "windows")]
 mod desktop_automation;
+mod desktop_control;
 #[cfg(target_os = "windows")]
 mod desktop_input;
 #[cfg(target_os = "windows")]
