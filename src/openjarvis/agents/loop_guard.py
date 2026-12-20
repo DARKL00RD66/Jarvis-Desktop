@@ -17,7 +17,10 @@ class LoopGuardConfig:
     enabled: bool = True
     max_identical_calls: int = 3  # SHA-256 of (tool_name, arguments)
     ping_pong_window: int = 6  # detect A-B-A-B cycling
-    poll_tool_budget: int = 5  # max calls to same polling tool
+    poll_tool_budget: int = 5  # default max calls per tool
+    tool_poll_budgets: dict[str, int] = field(
+        default_factory=lambda: {"desktop_action": 16}
+    )
     max_context_messages: int = 100  # context overflow threshold
     warn_before_block: bool = True  # warn on first cycle, block on second
 
@@ -72,7 +75,11 @@ class LoopGuard:
     def check_call(self, tool_name: str, arguments: str) -> LoopVerdict:
         """Check whether a tool call should proceed or be blocked."""
         if self._rust_impl is not None:
-            rust_result = self._rust_impl.check(tool_name, arguments)
+            rust_result = self._rust_impl.check(
+                tool_name,
+                arguments,
+                self._poll_budget_for(tool_name),
+            )
             # Support both raw Rust return (str | None) and LoopVerdict
             if isinstance(rust_result, LoopVerdict):
                 verdict = rust_result
@@ -93,6 +100,12 @@ class LoopGuard:
                 return LoopVerdict(blocked=False, warned=True, reason=verdict.reason)
         return verdict
 
+    def _poll_budget_for(self, tool_name: str) -> int:
+        return self._config.tool_poll_budgets.get(
+            tool_name,
+            self._config.poll_tool_budget,
+        )
+
     def _python_check(self, tool_name: str, arguments: str) -> LoopVerdict:
         """Pure-Python fallback when Rust backend is not available."""
         # 1. Hash tracking — identical calls
@@ -111,15 +124,16 @@ class LoopGuard:
             verdict._warn_key = f"identical:{call_hash}"
             return verdict
 
-        # 2. Per-tool budget (polling tools)
+        # 2. Per-tool budget, with explicit overrides for long-running workflows.
         self._per_tool_counts[tool_name] = self._per_tool_counts.get(tool_name, 0) + 1
-        if self._per_tool_counts[tool_name] > self._config.poll_tool_budget:
+        poll_budget = self._poll_budget_for(tool_name)
+        if self._per_tool_counts[tool_name] > poll_budget:
             self._emit_triggered("poll_budget", tool_name)
             verdict = LoopVerdict(
                 blocked=True,
                 reason=(
                     f"Tool '{tool_name}' exceeded poll budget "
-                    f"({self._config.poll_tool_budget})."
+                    f"({poll_budget})."
                 ),
             )
             verdict._warn_key = f"poll:{tool_name}"
