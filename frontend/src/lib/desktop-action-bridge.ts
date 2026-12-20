@@ -140,15 +140,21 @@ async function executeNativeAction(
       });
     }
     case 'type_text':
-      return desktopTypeText(asString(parameters, 'text'), confirmed);
+      return desktopTypeText(
+        asInteger(parameters, 'window_handle'),
+        asString(parameters, 'text'),
+        confirmed,
+      );
     case 'move_pointer':
       return desktopMovePointer(
+        asInteger(parameters, 'window_handle'),
         asInteger(parameters, 'x'),
         asInteger(parameters, 'y'),
         confirmed,
       );
     case 'click_pointer':
       return desktopClickPointer(
+        asInteger(parameters, 'window_handle'),
         asInteger(parameters, 'x'),
         asInteger(parameters, 'y'),
         confirmed,

@@ -1394,6 +1394,10 @@ export interface DesktopWindowInfo {
   handle: number;
   title: string;
   is_foreground: boolean;
+  left?: number;
+  top?: number;
+  right?: number;
+  bottom?: number;
 }
 
 export async function getDesktopWindows(): Promise<DesktopWindowInfo[]> {
@@ -1535,31 +1539,58 @@ export async function invokeDesktopButton(windowHandle: number, elementIndex: nu
   await invoke('invoke_desktop_button', { windowHandle, elementIndex, expectedName: element.name, expectedAutomationId: element.automation_id, expectedControlType: element.control_type });
 }
 
-/** Type plain text into whichever window is foreground when the operation begins. */
-export async function desktopTypeText(text: string, confirmed: boolean): Promise<void> {
+/** Type text only while the explicitly selected window remains foreground. */
+export async function desktopTypeText(
+  windowHandle: number,
+  text: string,
+  confirmed: boolean,
+): Promise<void> {
   if (!isTauri()) throw new Error('Desktop input is available in the desktop app only.');
+  if (!Number.isSafeInteger(windowHandle) || windowHandle <= 0) {
+    throw new Error('A valid target window is required for text input.');
+  }
   if (!confirmed) throw new Error('Text input requires explicit user confirmation.');
   if (!text || text.length > 1000 || /[\\u0000-\\u001f\\u007f]/.test(text)) {
     throw new Error('Text must be 1–1000 characters and cannot contain control characters.');
   }
   const { invoke } = await import('@tauri-apps/api/core');
-  await invoke('desktop_type_text', { text, confirmed });
+  await invoke('desktop_type_text', { windowHandle, text, confirmed });
 }
 
-/** Move the pointer anywhere within the virtual desktop after explicit approval. */
-export async function desktopMovePointer(x: number, y: number, confirmed: boolean): Promise<void> {
+/** Move the pointer within the selected foreground window after explicit approval. */
+export async function desktopMovePointer(
+  windowHandle: number,
+  x: number,
+  y: number,
+  confirmed: boolean,
+): Promise<void> {
   if (!isTauri()) throw new Error('Desktop input is available in the desktop app only.');
+  if (!Number.isSafeInteger(windowHandle) || windowHandle <= 0) {
+    throw new Error('A valid target window is required for pointer movement.');
+  }
   if (!confirmed) throw new Error('Pointer movement requires explicit user confirmation.');
-  if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y)) throw new Error('Pointer coordinates must be integers.');
+  if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y)) {
+    throw new Error('Pointer coordinates must be integers.');
+  }
   const { invoke } = await import('@tauri-apps/api/core');
-  await invoke('desktop_move_pointer', { x, y, confirmed });
+  await invoke('desktop_move_pointer', { windowHandle, x, y, confirmed });
 }
 
-/** Move and click once anywhere within the virtual desktop after explicit approval. */
-export async function desktopClickPointer(x: number, y: number, confirmed: boolean): Promise<void> {
+/** Click once inside the selected foreground window after explicit approval. */
+export async function desktopClickPointer(
+  windowHandle: number,
+  x: number,
+  y: number,
+  confirmed: boolean,
+): Promise<void> {
   if (!isTauri()) throw new Error('Desktop input is available in the desktop app only.');
+  if (!Number.isSafeInteger(windowHandle) || windowHandle <= 0) {
+    throw new Error('A valid target window is required for pointer clicks.');
+  }
   if (!confirmed) throw new Error('Pointer clicks require explicit user confirmation.');
-  if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y)) throw new Error('Pointer coordinates must be integers.');
+  if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y)) {
+    throw new Error('Pointer coordinates must be integers.');
+  }
   const { invoke } = await import('@tauri-apps/api/core');
-  await invoke('desktop_click_pointer', { x, y, confirmed });
+  await invoke('desktop_click_pointer', { windowHandle, x, y, confirmed });
 }
