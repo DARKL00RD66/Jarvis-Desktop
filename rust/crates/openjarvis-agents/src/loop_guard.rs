@@ -152,8 +152,8 @@ mod tests {
     fn test_poll_budget_is_per_tool() {
         let mut guard = LoopGuard::new(1000, 100, 2);
         assert!(guard.check("tool_a", "a1").is_none());
-        assert!(guard.check("tool_b", "b1").is_none());
         assert!(guard.check("tool_a", "a2").is_none());
+        assert!(guard.check("tool_b", "b1").is_none());
         assert!(guard.check("tool_b", "b2").is_none());
         assert!(guard.check("tool_a", "a3").unwrap().contains("poll budget"));
         assert!(guard.check("tool_b", "b3").unwrap().contains("poll budget"));
