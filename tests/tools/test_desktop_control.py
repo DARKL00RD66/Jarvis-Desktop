@@ -16,7 +16,6 @@ from openjarvis.tools.desktop_control import (
 )
 
 
-
 def test_desktop_tool_description_requires_one_action_per_model_turn():
     description = DesktopActionTool().spec.description
     assert "Use only one desktop_action tool call per model response." in description
