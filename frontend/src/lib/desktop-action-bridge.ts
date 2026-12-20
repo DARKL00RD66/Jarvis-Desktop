@@ -221,27 +221,39 @@ export async function handleDesktopActionRequest(
   let stopPromise: Promise<void> | undefined;
   const stopNativeWork = (): Promise<void> => {
     if (!stopPromise) {
-      stopPromise = stopDesktopControl()
-        .then(() => undefined)
-        .catch(() => undefined);
+      stopPromise = stopDesktopControl().then((stillActive) => {
+        if (stillActive) {
+          throw new Error(
+            'Desktop control remained active after the stop request.',
+          );
+        }
+      });
     }
     return stopPromise;
   };
   const handleAbort = () => {
-    void stopNativeWork();
+    void stopNativeWork().catch(() => undefined);
   };
   signal?.addEventListener('abort', handleAbort, { once: true });
 
   const rejectPendingAction = async (
     reason: string,
   ): Promise<DesktopActionOutcome> => {
-    await stopNativeWork();
+    let finalReason = reason;
+    try {
+      await stopNativeWork();
+    } catch (stopError) {
+      const detail = stopError instanceof Error
+        ? stopError.message
+        : String(stopError);
+      finalReason = `${reason} Native stop could not be confirmed: ${detail}`;
+    }
     await submitResult(request, {
       approved: false,
       success: false,
-      error: reason,
+      error: finalReason,
     });
-    return { approved: false, success: false, error: reason };
+    return { approved: false, success: false, error: finalReason };
   };
 
   try {
