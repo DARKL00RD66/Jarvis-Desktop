@@ -45,7 +45,7 @@ pub fn click_pointer(x: i32, y: i32, confirmed: bool, action: &ActionLease) -> R
     require_confirmation(confirmed)?;
     validate_screen_point(x, y)?;
     action.ensure_active()?;
-    unsafe { SetCursorPos(POINT { x, y }) }
+    unsafe { SetCursorPos(x, y) }
         .map_err(|error| format!("Windows could not position the pointer: {error}"))?;
     action.ensure_active()?;
     let inputs = [
