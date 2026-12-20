@@ -438,9 +438,7 @@ class ToolExecutor:
         t0 = time.perf_counter()
         # Preserve request-scoped context when dispatching to the shared pool.
         tool_context = contextvars.copy_context()
-        future = _TOOL_RUNNER.submit(
-            lambda: tool_context.run(tool.execute, **params)
-        )
+        future = _TOOL_RUNNER.submit(lambda: tool_context.run(tool.execute, **params))
         try:
             if future is None:
                 result = ToolResult(

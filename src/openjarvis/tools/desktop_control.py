@@ -107,13 +107,7 @@ def _validate_parameters(
         if key in _INTEGER_FIELDS:
             if type(value) is not int:
                 raise ValueError(f"'{key}' must be an integer.")
-            minimum = (
-                1
-                if key == "window_handle"
-                else 0
-                if key == "element_index"
-                else None
-            )
+            minimum = 1 if key == "window_handle" else 0 if key == "element_index" else None
             if minimum is not None and value < minimum:
                 raise ValueError(f"'{key}' is outside the allowed range.")
             if key == "expected_control_type" and value <= 0:
@@ -186,26 +180,23 @@ def _action_summary(operation: str, parameters: dict[str, Any]) -> str:
             f"Copy {parameters['source']} to {parameters['destination']}; "
             "replace the destination if it already exists"
         ),
-        "move_file": (
-            f"Move {parameters['source']} to {parameters['destination']}"
-        ),
+        "move_file": (f"Move {parameters['source']} to {parameters['destination']}"),
         "delete_file": f"Delete file {parameters['path']}",
         "delete_empty_directory": f"Delete empty folder {parameters['path']}",
         "focus_element": (
             f"Focus '{control_name}' in window {parameters['window_handle']}"
         ),
         "invoke_button": (
-            f"Activate button '{control_name}' in window "
-            f"{parameters['window_handle']}"
+            f"Activate button '{control_name}' in window {parameters['window_handle']}"
         ),
         "type_text": (
-            "Type this text into the foreground window: "
-            f"{parameters['text'][:140]!r}"
+            f"Type this text into the foreground window: {parameters['text'][:140]!r}"
         ),
         "move_pointer": f"Move the pointer to ({parameters['x']}, {parameters['y']})",
         "click_pointer": f"Click once at ({parameters['x']}, {parameters['y']})",
     }
     return labels[operation][:500]
+
 
 class DesktopActionTool(BaseTool):
     """Send one bounded native desktop operation to the active Tauri UI."""

@@ -1133,16 +1133,12 @@ class TestOrchestratorLoopGuardPerRun:
             assert result.tool_results[0].content == "4"
 
 
-
 class _DesktopContextProbe(BaseTool):
     @property
     def spec(self) -> ToolSpec:
         return ToolSpec(
             name="desktop_context_probe",
-            description=(
-                "Reports whether the active desktop request context "
-                "is present."
-            ),
+            description="Reports whether the active desktop request context is present.",
             parameters={"type": "object", "properties": {}},
         )
 

@@ -1569,8 +1569,7 @@ async def reload_cloud_engine(request: Request):
         # Insert a new MultiEngine inside the innermost wrapper so newly
         # initialized providers remain subject to the existing security policy.
         new_multi = MultiEngine(
-            [(getattr(request.app.state, "engine_name", "local"), probe)]
-            + replacements
+            [(getattr(request.app.state, "engine_name", "local"), probe)] + replacements
         )
         if wrapper_chain:
             parent, attribute = wrapper_chain[-1]

@@ -325,9 +325,9 @@ def create_app(
             else:
                 logger.warning(
                     (
-                    "Desktop bridge requested but the configured agent does not "
-                    "expose a mutable ToolExecutor."
-                )
+                        "Desktop bridge requested but the configured agent does not "
+                        "expose a mutable ToolExecutor."
+                    )
                 )
         except Exception:
             logger.exception("Could not initialize the native desktop action bridge.")
