@@ -4,17 +4,17 @@ Last updated: 2026-12-20
 
 This is an implementation estimate, not a release-readiness claim.
 
-## Overall completion: 47%
+## Overall completion: 49%
 
 | Area | Estimate | State |
 |---|---:|---|
 | Existing desktop foundation and chat | 100% | Existing foundation |
 | Voice pipeline and wake-word integration | 70% | Windows CI passed; microphone/device behavior still needs testing on the target PC |
-| Shared desktop observation | 35% | Native window inventory, foreground metadata and bounded on-demand UIA inspection added |
+| Shared desktop observation | 42% | Native window inventory includes foreground state and window bounds; bounded on-demand UIA inspection added |
 | UI Automation and semantic control | 40% | Read-only discovery, confirmed focus and standard-button activation use the native action queue |
-| Keyboard and pointer actions | 45% | Confirmed input and desktop-wide pointer primitives are implemented; Windows runtime behavior remains untested |
+| Keyboard and pointer actions | 55% | Confirmed text input, pointer movement and clicks require an explicit window handle; Rust verifies the same window remains foreground and mouse coordinates remain inside its bounds. Windows runtime behavior remains untested |
 | File and application operations | 45% | Confirmed window switching, shell-free executable launching and scoped local file operations are implemented; Windows runtime testing remains |
-| AI action planning and cancellation | 58% | Typed per-chat Python/React bridge, one-time IDs, deadlines, confirmation handling, cancellation and serial native action order pass automated bridge tests; the orchestrator now permits one desktop action per model response and waits for feedback before the next decision; multi-turn workflows pass with a fake desktop session; live Windows chat-to-desktop execution remains untested |
+| AI action planning and cancellation | 60% | Typed per-chat Python/React bridge, one-time IDs, deadlines, confirmation handling, cancellation, serial native action order and selected-window input scope pass automated bridge tests; the orchestrator waits for each result before the next decision; live Windows chat-to-desktop execution remains untested |
 | Task and widget progress visibility | 35% | Widget shows desktop-control state, current action and queue count; chat labels each active desktop action sequentially and keeps the indicator visible during execution. A task-wide total is not shown because the agent's plan can change after each result |
 | End-to-end security and user testing | 0% | Not started |
 
@@ -27,16 +27,15 @@ This is an implementation estimate, not a release-readiness claim.
 
 ## Latest validated milestone
 
-Commit `ebd665d5742bf09c49d5660f12ce3ec64a27c19c` passed GitHub Actions run `50690278111` on 2026-12-20:
-- Python lint and Ruff formatting passed.
-- Desktop bridge and orchestrator tests: **90 passed**.
-- Tests cover the four-action multi-turn workflow, one-action-per-model-response enforcement, tool instructions for re-planning after results and safe handling of failed/declined/cancelled actions, and the per-chat request/response bridge.
-- Frontend unit tests, type-check and build passed, including sequential desktop-action status visibility.
-- Rust formatting, Windows desktop compilation, Rust tests and the platform-neutral policy crate tests passed.
+Commit `e6121fa1e98db11cdf1f482ff96407d40ac6a2c7` passed GitHub Actions run `50692841519` on 2026-12-20:
+- Python lint and Ruff formatting passed; desktop bridge and orchestrator tests: **92 passed**.
+- Frontend unit tests, type-check and build passed.
+- Rust formatting and Windows desktop compilation passed.
+- Windows desktop Rust tests: **70 passed**, including selected-window pointer bounds.
+- Platform-neutral Jarvis policy crate tests: **5 passed**.
+- `list_windows` now returns screen bounds. Text input, pointer movement and clicks require a target window handle; native code rejects a different foreground window and pointer coordinates outside that window.
 
-The multi-turn workflow test uses a fake desktop session. This is automated orchestration evidence, not proof of live interaction with Notepad or the user's Windows 10 desktop. Real runtime testing remains roadmap stage 3.
-
-Parallel desktop operation while the user independently uses the same mouse, keyboard, or foreground window is deferred until after 1.0.
+The multi-turn workflow test uses a fake desktop session. The new target-window checks are covered by automated Rust/Python tests and CI compilation, not a live interaction with Notepad or the user's Windows 10 desktop. Real runtime testing remains roadmap stage 3.
 
 ## Working rule
 
