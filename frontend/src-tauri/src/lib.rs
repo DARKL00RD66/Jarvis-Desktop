@@ -4283,7 +4283,11 @@ fn activate_desktop_window(_app: tauri::AppHandle, _window_handle: isize) -> Res
 
 #[cfg(target_os = "windows")]
 #[tauri::command]
-async fn launch_desktop_application(app: tauri::AppHandle, identifier: String, confirmed: bool) -> Result<String, String> {
+async fn launch_desktop_application(
+    app: tauri::AppHandle,
+    identifier: String,
+    confirmed: bool,
+) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let action = desktop_control::begin_action("Launching application")?;
         let _ = emit_desktop_control_status(&app);
@@ -4298,7 +4302,11 @@ async fn launch_desktop_application(app: tauri::AppHandle, identifier: String, c
 
 #[cfg(not(target_os = "windows"))]
 #[tauri::command]
-fn launch_desktop_application(_app: tauri::AppHandle, _identifier: String, _confirmed: bool) -> Result<String, String> {
+fn launch_desktop_application(
+    _app: tauri::AppHandle,
+    _identifier: String,
+    _confirmed: bool,
+) -> Result<String, String> {
     Err("Application launching is available on Windows only.".into())
 }
 
