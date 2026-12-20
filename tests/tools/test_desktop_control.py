@@ -28,7 +28,7 @@ def test_desktop_tool_description_requires_one_action_per_model_turn():
     )
     assert (
         "If an action fails, is declined or is cancelled, do not claim completion "
-        "or continue as if it succeeded." in description
+        "or continue as if it succeeded;" in description
     )
 
 
