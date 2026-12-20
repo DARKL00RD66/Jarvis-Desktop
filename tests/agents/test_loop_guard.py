@@ -104,14 +104,15 @@ class TestLoopGuard:
         bus = EventBus(record_history=True)
         return LoopGuard(config, bus=bus), bus
 
-    def test_identical_calls_blocked(self):
+    def test_identical_calls_blocked_after_configured_threshold(self):
         guard, bus = self._make_guard(max_identical_calls=2)
-        v1 = guard.check_call("calc", '{"x": 1}')
-        assert not v1.blocked
-        # Rust backend uses a HashSet — blocks on the second identical call
-        v2 = guard.check_call("calc", '{"x": 1}')
-        assert v2.blocked
-        assert "identical" in v2.reason.lower()
+        first = guard.check_call("list_windows", "{}")
+        second = guard.check_call("list_windows", "{}")
+        assert not first.blocked
+        assert not second.blocked
+        third = guard.check_call("list_windows", "{}")
+        assert third.blocked
+        assert "identical" in third.reason.lower()
 
     def test_different_args_not_blocked(self):
         guard, _ = self._make_guard(max_identical_calls=2)

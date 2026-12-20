@@ -1,11 +1,11 @@
 //! Loop guard — detect and prevent agent loops.
 
 use sha2::{Digest, Sha256};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 
 #[allow(dead_code)]
 pub struct LoopGuard {
-    seen_hashes: HashSet<String>,
+    call_counts: HashMap<String, usize>,
     recent_calls: VecDeque<String>,
     poll_budget: usize,
     per_tool_poll_counts: HashMap<String, usize>,
@@ -16,7 +16,7 @@ pub struct LoopGuard {
 impl LoopGuard {
     pub fn new(max_identical: usize, max_ping_pong: usize, poll_budget: usize) -> Self {
         Self {
-            seen_hashes: HashSet::new(),
+            call_counts: HashMap::new(),
             recent_calls: VecDeque::new(),
             poll_budget,
             per_tool_poll_counts: HashMap::new(),
@@ -40,13 +40,15 @@ impl LoopGuard {
     ) -> Option<String> {
         let hash = self.hash_call(tool_name, arguments);
 
-        // Check identical calls
-        if self.seen_hashes.contains(&hash) {
+        // Allow a small number of legitimate retries with identical arguments.
+        let call_count = self.call_counts.entry(hash).or_insert(0);
+        *call_count += 1;
+        if *call_count > self.max_identical {
             return Some(format!(
-                "Loop detected: identical call to '{tool_name}' with same arguments"
+                "Identical call to '{tool_name}' repeated {call_count} times (max {}).",
+                self.max_identical
             ));
         }
-        self.seen_hashes.insert(hash);
 
         // Check ping-pong pattern (A-B-A-B)
         self.recent_calls.push_back(tool_name.to_string());
@@ -86,7 +88,7 @@ impl LoopGuard {
     }
 
     pub fn reset(&mut self) {
-        self.seen_hashes.clear();
+        self.call_counts.clear();
         self.recent_calls.clear();
         self.per_tool_poll_counts.clear();
     }
@@ -118,10 +120,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_identical_call_detection() {
-        let mut guard = LoopGuard::default();
-        assert!(guard.check("calc", r#"{"expr":"2+2"}"#).is_none());
-        assert!(guard.check("calc", r#"{"expr":"2+2"}"#).is_some());
+    fn test_identical_call_detection_respects_configured_threshold() {
+        let mut guard = LoopGuard::new(3, 100, 100);
+        for _ in 0..3 {
+            assert!(guard.check("list_windows", "{}").is_none());
+        }
+        let result = guard.check("list_windows", "{}").unwrap();
+        assert!(result.contains("repeated 4 times"));
+        assert!(result.contains("max 3"));
     }
 
     #[test]
