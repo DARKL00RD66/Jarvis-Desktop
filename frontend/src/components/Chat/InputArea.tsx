@@ -252,6 +252,7 @@ export function InputArea() {
     let audioMeta: { url: string } | undefined;
     let routedEngine: string | undefined;
     const toolCalls: ToolCallInfo[] = [];
+    let desktopActionCount = 0;
     const researchTraces: ResearchSearchTrace[] = [];
     const researchSourcesByRef = new Map<number, ResearchSource>();
     const flushSources = () =>
@@ -419,24 +420,36 @@ export function InputArea() {
         } else if (eventName === 'desktop_action_request') {
           try {
             const desktopRequest = JSON.parse(sseEvent.data);
-            setStreamState({ phase: desktopRequest.summary || 'Executing desktop action...' });
+            const actionNumber = ++desktopActionCount;
+            const actionName = typeof desktopRequest.action === 'string'
+              ? desktopRequest.action
+              : 'desktop action';
+            const actionSummary = (
+              typeof desktopRequest.summary === 'string'
+              && desktopRequest.summary.trim()
+            )
+              ? desktopRequest.summary.trim()
+              : `Executing ${actionName}`;
+            setStreamState({
+              phase: `Desktop action #${actionNumber}: ${actionSummary}`,
+            });
             useAppStore.getState().addLogEntry({
               timestamp: Date.now(),
               level: 'info',
               category: 'tool',
-              message: `Requested: ${desktopRequest.summary || desktopRequest.action}`,
+              message: `Requested desktop action #${actionNumber}: ${actionSummary}`,
             });
             const outcome = await handleDesktopActionRequest(
               desktopRequest,
               controller.signal,
             );
             if (outcome.success) {
-              toast.success(desktopRequest.summary || 'Desktop action completed.');
+              toast.success(actionSummary);
               useAppStore.getState().addLogEntry({
                 timestamp: Date.now(),
                 level: 'info',
                 category: 'tool',
-                message: `Completed: ${desktopRequest.summary || desktopRequest.action}`,
+                message: `Completed desktop action #${actionNumber}: ${actionSummary}`,
               });
             } else if (outcome.approved) {
               toast.error(outcome.error || 'Desktop action failed.');
@@ -444,10 +457,10 @@ export function InputArea() {
                 timestamp: Date.now(),
                 level: 'error',
                 category: 'tool',
-                message: outcome.error || 'Desktop action failed.',
+                message: `Desktop action #${actionNumber} failed: ${outcome.error || 'Unknown error'}`,
               });
             } else {
-              toast.info('Desktop action declined or cancelled.');
+              toast.info(`Desktop action #${actionNumber} declined or cancelled.`);
             }
             setStreamState({ phase: 'Agent thinking...' });
           } catch (error) {
@@ -459,6 +472,7 @@ export function InputArea() {
               category: 'tool',
               message,
             });
+            setStreamState({ phase: 'Agent thinking...' });
           }
         } else if (eventName === 'tool_call_start') {
           try {
