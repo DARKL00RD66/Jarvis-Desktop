@@ -9,6 +9,7 @@ import time
 from openjarvis.server.desktop_action_bridge import (
     DesktopActionBroker,
     DesktopActionSession,
+    PendingDesktopAction,
 )
 
 
@@ -175,11 +176,9 @@ def test_broker_only_resolves_actions_in_the_owning_session():
 def test_oversized_response_is_rejected():
     session = DesktopActionSession(asyncio.new_event_loop())
     # Payload-size validation is also applied to the response before accepting it.
-    session._pending["a" * 32] = type("Pending", (), {
-        "response": None,
-        "completed": threading.Event(),
-        "deadline": time.monotonic() + 1,
-    })()
+    session._pending["a" * 32] = PendingDesktopAction(
+        time.monotonic() + 1
+    )
     assert not session.resolve(
         "a" * 32,
         approved=True,
