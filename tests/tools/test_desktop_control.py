@@ -23,6 +23,12 @@ def test_desktop_tool_description_requires_one_action_per_model_turn():
         "Wait for its returned result before requesting the next operation."
         in description
     )
+    assert "Inspect each result and revise the remaining plan when needed." in description
+    assert (
+        "If an action fails, is declined or is cancelled, do not claim completion "
+        "or continue as if it succeeded."
+        in description
+    )
 
 
 def test_action_schema_requires_exact_operation_parameters():

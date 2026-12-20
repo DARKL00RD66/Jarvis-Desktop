@@ -248,8 +248,11 @@ class DesktopActionTool(BaseTool):
                 "approves it in the Jarvis UI. "
                 "Use only one desktop_action tool call per model response. "
                 "Wait for its returned result before requesting the next "
-                "operation. Never claim "
-                "an operation succeeded unless the result says it did."
+                "operation. Inspect each result and revise the remaining plan "
+                "when needed. If an action fails, is declined or is cancelled, "
+                "do not claim completion or continue as if it succeeded; "
+                "explain the outcome or choose a safe recovery step. Never "
+                "claim an operation succeeded unless the result says it did."
             ),
             parameters={
                 "type": "object",
