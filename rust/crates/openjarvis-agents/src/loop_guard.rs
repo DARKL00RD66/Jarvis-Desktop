@@ -1,14 +1,14 @@
 //! Loop guard — detect and prevent agent loops.
 
 use sha2::{Digest, Sha256};
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 #[allow(dead_code)]
 pub struct LoopGuard {
     seen_hashes: HashSet<String>,
     recent_calls: VecDeque<String>,
     poll_budget: usize,
-    poll_count: usize,
+    per_tool_poll_counts: HashMap<String, usize>,
     max_identical: usize,
     max_ping_pong: usize,
 }
@@ -19,14 +19,25 @@ impl LoopGuard {
             seen_hashes: HashSet::new(),
             recent_calls: VecDeque::new(),
             poll_budget,
-            poll_count: 0,
+            per_tool_poll_counts: HashMap::new(),
             max_identical,
             max_ping_pong,
         }
     }
 
-    /// Check a tool call for loop patterns. Returns an error message if a loop is detected.
+    /// Check a tool call using the default per-tool poll budget.
     pub fn check(&mut self, tool_name: &str, arguments: &str) -> Option<String> {
+        let poll_budget = self.poll_budget;
+        self.check_with_budget(tool_name, arguments, poll_budget)
+    }
+
+    /// Check a tool call using an explicit per-tool poll budget.
+    pub fn check_with_budget(
+        &mut self,
+        tool_name: &str,
+        arguments: &str,
+        poll_budget: usize,
+    ) -> Option<String> {
         let hash = self.hash_call(tool_name, arguments);
 
         // Check identical calls
@@ -59,12 +70,15 @@ impl LoopGuard {
             }
         }
 
-        // Check poll budget
-        self.poll_count += 1;
-        if self.poll_count > self.poll_budget {
+        // Enforce a separate poll budget for each tool.
+        let poll_count = self
+            .per_tool_poll_counts
+            .entry(tool_name.to_string())
+            .or_insert(0);
+        *poll_count += 1;
+        if *poll_count > poll_budget {
             return Some(format!(
-                "Poll budget exceeded: {} calls made (budget: {})",
-                self.poll_count, self.poll_budget
+                "Tool '{tool_name}' exceeded poll budget ({poll_budget})."
             ));
         }
 
@@ -74,7 +88,7 @@ impl LoopGuard {
     pub fn reset(&mut self) {
         self.seen_hashes.clear();
         self.recent_calls.clear();
-        self.poll_count = 0;
+        self.per_tool_poll_counts.clear();
     }
 
     fn hash_call(&self, tool_name: &str, arguments: &str) -> String {
@@ -129,13 +143,37 @@ mod tests {
     }
 
     #[test]
-    fn test_poll_budget() {
-        let mut guard = LoopGuard::new(1000, 100, 3);
-        assert!(guard.check("t1", "a1").is_none());
-        assert!(guard.check("t2", "a2").is_none());
-        assert!(guard.check("t3", "a3").is_none());
-        let result = guard.check("t4", "a4");
-        assert!(result.is_some());
-        assert!(result.unwrap().contains("Poll budget"));
+    fn test_poll_budget_is_per_tool() {
+        let mut guard = LoopGuard::new(1000, 100, 2);
+        assert!(guard.check("tool_a", "a1").is_none());
+        assert!(guard.check("tool_b", "b1").is_none());
+        assert!(guard.check("tool_a", "a2").is_none());
+        assert!(guard.check("tool_b", "b2").is_none());
+        assert!(guard.check("tool_a", "a3").unwrap().contains("poll budget"));
+        assert!(guard.check("tool_b", "b3").unwrap().contains("poll budget"));
+    }
+
+    #[test]
+    fn test_tool_specific_poll_budget_override() {
+        let mut guard = LoopGuard::new(1000, 100, 5);
+        for index in 0..16 {
+            assert!(
+                guard
+                    .check_with_budget("desktop_action", &index.to_string(), 16)
+                    .is_none()
+            );
+        }
+        assert!(
+            guard
+                .check_with_budget("desktop_action", "sixteen", 16)
+                .unwrap()
+                .contains("poll budget")
+        );
+        assert!(guard.check("search", "one").is_none());
+        assert!(guard.check("search", "two").is_none());
+        assert!(guard.check("search", "three").is_none());
+        assert!(guard.check("search", "four").is_none());
+        assert!(guard.check("search", "five").is_none());
+        assert!(guard.check("search", "six").unwrap().contains("poll budget"));
     }
 }

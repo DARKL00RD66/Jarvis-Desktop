@@ -381,8 +381,17 @@ impl PyLoopGuard {
         }
     }
 
-    fn check(&mut self, tool_name: &str, arguments: &str) -> Option<String> {
-        self.inner.check(tool_name, arguments)
+    #[pyo3(signature = (tool_name, arguments, poll_budget=None))]
+    fn check(
+        &mut self,
+        tool_name: &str,
+        arguments: &str,
+        poll_budget: Option<usize>,
+    ) -> Option<String> {
+        match poll_budget {
+            Some(budget) => self.inner.check_with_budget(tool_name, arguments, budget),
+            None => self.inner.check(tool_name, arguments),
+        }
     }
 
     fn reset(&mut self) {
