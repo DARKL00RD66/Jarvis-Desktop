@@ -4275,10 +4275,7 @@ async fn activate_desktop_window(
 
 #[cfg(not(target_os = "windows"))]
 #[tauri::command]
-fn activate_desktop_window(
-    _app: tauri::AppHandle,
-    _window_handle: isize,
-) -> Result<(), String> {
+fn activate_desktop_window(_app: tauri::AppHandle, _window_handle: isize) -> Result<(), String> {
     Err("Desktop control is available on Windows only.".into())
 }
 

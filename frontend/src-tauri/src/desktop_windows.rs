@@ -87,7 +87,6 @@ pub fn foreground_window() -> Result<Option<DesktopWindow>, String> {
     }))
 }
 
-
 /// Restore and activate a visible top-level window in the current desktop session.
 pub fn activate_window(
     handle: isize,
@@ -107,7 +106,9 @@ pub fn activate_window(
         }
         action.ensure_active()?;
         if !SetForegroundWindow(hwnd).as_bool() {
-            return Err("Windows refused to activate this window. Try selecting it manually first.".into());
+            return Err(
+                "Windows refused to activate this window. Try selecting it manually first.".into(),
+            );
         }
     }
     Ok(())
