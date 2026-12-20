@@ -5,8 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from openjarvis.core.types import ToolResult
-from openjarvis.tools._stubs import BaseTool, ToolSpec
+from openjarvis.tools._stubs import BaseTool, ToolResult, ToolSpec
 
 
 _ACTION_RULES: dict[str, tuple[set[str], set[str], bool]] = {
