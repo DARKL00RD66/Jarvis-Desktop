@@ -107,7 +107,11 @@ def _validate_parameters(
         if key in _INTEGER_FIELDS:
             if type(value) is not int:
                 raise ValueError(f"'{key}' must be an integer.")
-            minimum = 1 if key == "window_handle" else 0 if key == "element_index" else None
+            minimum = None
+            if key == "window_handle":
+                minimum = 1
+            elif key == "element_index":
+                minimum = 0
             if minimum is not None and value < minimum:
                 raise ValueError(f"'{key}' is outside the allowed range.")
             if key == "expected_control_type" and value <= 0:
