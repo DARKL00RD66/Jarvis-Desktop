@@ -43,8 +43,29 @@ fn validate_input_path(raw: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+fn reject_symlink_components(path: &Path) -> Result<(), String> {
+    let mut current = PathBuf::new();
+    for component in path.components() {
+        if matches!(component, Component::Prefix(_)) {
+            current.push(component.as_os_str());
+            continue;
+        }
+        current.push(component.as_os_str());
+        match fs::symlink_metadata(&current) {
+            Ok(metadata) if metadata.file_type().is_symlink() => {
+                return Err("Paths containing symbolic links are not allowed.".into());
+            }
+            Ok(_) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => break,
+            Err(error) => return Err(format!("Cannot inspect path component: {error}")),
+        }
+    }
+    Ok(())
+}
+
 fn existing_path(raw: &str) -> Result<PathBuf, String> {
     let path = validate_input_path(raw)?;
+    reject_symlink_components(&path)?;
     let canonical = fs::canonicalize(&path).map_err(|e| format!("Cannot resolve path: {e}"))?;
     if !canonical.is_absolute() {
         return Err("Only absolute local paths are supported.".into());
@@ -74,6 +95,7 @@ fn target_path(raw: &str) -> Result<PathBuf, String> {
     let parent = path
         .parent()
         .ok_or("Destination parent folder is required.")?;
+    reject_symlink_components(parent)?;
     let parent =
         fs::canonicalize(parent).map_err(|e| format!("Cannot resolve destination folder: {e}"))?;
     if !parent.is_dir() {
