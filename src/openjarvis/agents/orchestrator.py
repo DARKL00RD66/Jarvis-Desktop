@@ -556,8 +556,34 @@ class OrchestratorAgent(ToolUsingAgent):
                         )
                     )
             else:
-                # Sequential execution
+                # Interactive desktop actions must be round-tripped through the
+                # model one at a time. A later action in the same tool-call
+                # batch was planned before the earlier result was available.
+                desktop_action_seen = False
                 for tc in tool_calls:
+                    if tc.name == "desktop_action":
+                        if desktop_action_seen:
+                            tool_result = ToolResult(
+                                tool_name=tc.name,
+                                content=(
+                                    "Only one native desktop action may run per "
+                                    "model turn. Wait for the previous action's "
+                                    "result before requesting the next operation."
+                                ),
+                                success=False,
+                            )
+                            all_tool_results.append(tool_result)
+                            messages.append(
+                                Message(
+                                    role=Role.TOOL,
+                                    content=tool_result.content,
+                                    tool_call_id=tc.id,
+                                    name=tc.name,
+                                )
+                            )
+                            continue
+                        desktop_action_seen = True
+
                     # Governance hook check before execution
                     denial = self._check_tool_allowed(tc)
                     if denial is not None:

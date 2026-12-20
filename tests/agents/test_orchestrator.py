@@ -207,7 +207,7 @@ class TestOrchestratorAgent:
         assert result.turns == 2
         assert len(result.tool_results) == 2
 
-    def test_desktop_actions_preserve_model_call_order(self):
+    def test_desktop_actions_wait_for_results_between_model_turns(self):
         executed = []
         active = 0
         max_active = 0
@@ -270,11 +270,28 @@ class TestOrchestratorAgent:
                 "finish_reason": "tool_calls",
             },
             {
-                "content": "Done.",
+                "content": "",
+                "tool_calls": [
+                    {
+                        "id": "desktop_3",
+                        "name": "desktop_action",
+                        "arguments": '{"step":2}',
+                    }
+                ],
                 "usage": {
                     "prompt_tokens": 10,
                     "completion_tokens": 3,
                     "total_tokens": 13,
+                },
+                "model": "test-model",
+                "finish_reason": "tool_calls",
+            },
+            {
+                "content": "Done.",
+                "usage": {
+                    "prompt_tokens": 15,
+                    "completion_tokens": 3,
+                    "total_tokens": 18,
                 },
                 "model": "test-model",
                 "finish_reason": "stop",
@@ -289,9 +306,33 @@ class TestOrchestratorAgent:
 
         result = agent.run("Perform two dependent desktop actions.")
 
+        assert result.content == "Done."
+        assert result.turns == 3
         assert executed == [1, 2]
         assert max_active == 1
-        assert [item.content for item in result.tool_results] == ["1", "2"]
+        assert [item.success for item in result.tool_results] == [True, False, True]
+        assert [item.content for item in result.tool_results] == [
+            "1",
+            (
+                "Only one native desktop action may run per model turn. "
+                "Wait for the previous action's result before requesting "
+                "the next operation."
+            ),
+            "2",
+        ]
+
+        second_turn_messages = engine.generate.call_args_list[1].args[0]
+        tool_feedback = [
+            message for message in second_turn_messages if message.role == Role.TOOL
+        ]
+        assert [message.content for message in tool_feedback] == [
+            "1",
+            (
+                "Only one native desktop action may run per model turn. "
+                "Wait for the previous action's result before requesting "
+                "the next operation."
+            ),
+        ]
 
     def test_with_context_conversation(self):
         engine = _make_engine_no_tools()
