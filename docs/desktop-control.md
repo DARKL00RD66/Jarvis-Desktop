@@ -26,6 +26,7 @@ The bridge is enabled only when the Windows server is started by the Tauri deskt
 - React returns the result to `POST /v1/desktop/actions/result`. Python accepts it only for the matching live session and pending request, and only once. It then returns the result to the agent's tool loop.
 - Requests and responses are size-bounded. Each session can have at most four pending operations. Every action has a 120-second deadline; React refuses expired requests, and Python rejects responses after the monotonic deadline. An ended chat closes the session and releases any waiting tool.
 - Chat cancellation, request expiry, and the native stop control invalidate queued native work and block new work until re-armed. An OS call already in progress can stop only at its native cancellation checkpoints.
+- React converts the server deadline to a monotonic browser countdown, promptly rejects requests delivered to an already-cancelled chat, and reports a native-stop failure instead of silently treating it as stopped.
 - The tool execution context is propagated through the orchestrator's worker pool and the shared tool worker pool. Any model turn containing a native desktop action is serialized in the original tool-call order; other independent tools may still run in parallel.
 - The result is reported to the agent only after the native command returns. An exception, rejection, expired session, or failed command must not be reported as success.
 
