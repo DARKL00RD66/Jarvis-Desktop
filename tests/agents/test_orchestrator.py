@@ -246,7 +246,7 @@ class TestOrchestratorAgent:
 
         engine = MagicMock()
         engine.engine_id = "mock"
-        engine.generate.side_effect = [
+        responses = [
             {
                 "content": "",
                 "tool_calls": [
@@ -297,6 +297,13 @@ class TestOrchestratorAgent:
                 "finish_reason": "stop",
             },
         ]
+        observed_turn_messages = []
+
+        def generate(messages, **kwargs):
+            observed_turn_messages.append(list(messages))
+            return responses.pop(0)
+
+        engine.generate.side_effect = generate
         agent = OrchestratorAgent(
             engine,
             "test-model",
@@ -321,7 +328,7 @@ class TestOrchestratorAgent:
             "2",
         ]
 
-        second_turn_messages = engine.generate.call_args_list[1].args[0]
+        second_turn_messages = observed_turn_messages[1]
         tool_feedback = [
             message for message in second_turn_messages if message.role == Role.TOOL
         ]
