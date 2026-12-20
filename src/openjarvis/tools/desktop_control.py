@@ -164,12 +164,8 @@ def _action_summary(operation: str, parameters: dict[str, Any]) -> str:
         "inspect_window": lambda: (
             f"Inspect UI controls in window {parameters['window_handle']}"
         ),
-        "activate_window": lambda: (
-            f"Switch to window {parameters['window_handle']}"
-        ),
-        "launch_application": lambda: (
-            f"Launch application {parameters['identifier']}"
-        ),
+        "activate_window": lambda: f"Switch to window {parameters['window_handle']}",
+        "launch_application": lambda: f"Launch application {parameters['identifier']}",
         "list_directory": lambda: (
             f"Share file and folder names from {parameters['path']} "
             "with the active AI conversation"
@@ -192,9 +188,7 @@ def _action_summary(operation: str, parameters: dict[str, Any]) -> str:
             f"Move {parameters['source']} to {parameters['destination']}"
         ),
         "delete_file": lambda: f"Delete file {parameters['path']}",
-        "delete_empty_directory": lambda: (
-            f"Delete empty folder {parameters['path']}"
-        ),
+        "delete_empty_directory": lambda: f"Delete empty folder {parameters['path']}",
         "focus_element": lambda: (
             f"Focus '{control_name}' in window {parameters['window_handle']}"
         ),
