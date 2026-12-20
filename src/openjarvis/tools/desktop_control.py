@@ -246,7 +246,8 @@ class DesktopActionTool(BaseTool):
                 "launches, creates, moves, "
                 "copies, writes or deletes pauses until the user "
                 "approves it in the Jarvis UI. "
-                "Wait for the returned result before planning the next "
+                "Use only one desktop_action tool call per model response. "
+                "Wait for its returned result before requesting the next "
                 "operation. Never claim "
                 "an operation succeeded unless the result says it did."
             ),
