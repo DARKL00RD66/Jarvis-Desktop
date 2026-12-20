@@ -1511,7 +1511,12 @@ def test_native_desktop_workflow_targets_two_applications_in_one_task():
 
     assert result.content == "The Notepad draft and Calculator entry are complete."
     assert result.turns == 9
-    assert all(item.success for item in result.tool_results)
+    failed_results = [
+        (index, item.content)
+        for index, item in enumerate(result.tool_results)
+        if not item.success
+    ]
+    assert not failed_results, failed_results
     assert [item[0] for item in executed] == [
         "launch_application",
         "list_windows",
