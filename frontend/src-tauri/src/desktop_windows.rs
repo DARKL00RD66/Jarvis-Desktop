@@ -5,10 +5,10 @@
 
 use serde::Serialize;
 use windows::core::BOOL;
-use windows::Win32::Foundation::{HWND, LPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetForegroundWindow, GetWindowTextLengthW, GetWindowTextW, IsIconic, IsWindow,
-    IsWindowVisible, SetForegroundWindow, ShowWindow, SW_RESTORE,
+    GetWindowRect, IsWindowVisible, SetForegroundWindow, ShowWindow, SW_RESTORE,
 };
 
 #[derive(Debug, Clone, Serialize)]
@@ -16,6 +16,10 @@ pub struct DesktopWindow {
     pub handle: isize,
     pub title: String,
     pub is_foreground: bool,
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
 }
 
 struct EnumContext {
@@ -41,10 +45,18 @@ unsafe extern "system" fn collect_window(hwnd: HWND, parameter: LPARAM) -> BOOL 
     }
 
     let title = String::from_utf16_lossy(&title[..copied as usize]);
+    let mut bounds = RECT::default();
+    if GetWindowRect(hwnd, &mut bounds).is_err() {
+        return BOOL(1);
+    }
     context.windows.push(DesktopWindow {
         handle: hwnd.0 as isize,
         title,
         is_foreground: hwnd == context.foreground,
+        left: bounds.left,
+        top: bounds.top,
+        right: bounds.right,
+        bottom: bounds.bottom,
     });
     BOOL(1)
 }
@@ -80,10 +92,17 @@ pub fn foreground_window() -> Result<Option<DesktopWindow>, String> {
     if copied <= 0 {
         return Ok(None);
     }
+    let mut bounds = RECT::default();
+    unsafe { GetWindowRect(hwnd, &mut bounds) }
+        .map_err(|error| format!("Could not read foreground window bounds: {error}"))?;
     Ok(Some(DesktopWindow {
         handle: hwnd.0 as isize,
         title: String::from_utf16_lossy(&title[..copied as usize]),
         is_foreground: true,
+        left: bounds.left,
+        top: bounds.top,
+        right: bounds.right,
+        bottom: bounds.bottom,
     }))
 }
 

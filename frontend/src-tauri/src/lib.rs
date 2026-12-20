@@ -4416,13 +4416,14 @@ fn invoke_desktop_button(
 #[tauri::command]
 async fn desktop_type_text(
     app: tauri::AppHandle,
+    window_handle: isize,
     text: String,
     confirmed: bool,
 ) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let action = desktop_control::begin_action("Typing text")?;
         let _ = emit_desktop_control_status(&app);
-        let result = desktop_input::type_text(&text, confirmed, &action);
+        let result = desktop_input::type_text(window_handle, &text, confirmed, &action);
         drop(action);
         let _ = emit_desktop_control_status(&app);
         result
@@ -4434,6 +4435,7 @@ async fn desktop_type_text(
 #[tauri::command]
 fn desktop_type_text(
     _app: tauri::AppHandle,
+    _window_handle: isize,
     _text: String,
     _confirmed: bool,
 ) -> Result<(), String> {
@@ -4443,6 +4445,7 @@ fn desktop_type_text(
 #[tauri::command]
 async fn desktop_move_pointer(
     app: tauri::AppHandle,
+    window_handle: isize,
     x: i32,
     y: i32,
     confirmed: bool,
@@ -4450,7 +4453,7 @@ async fn desktop_move_pointer(
     tauri::async_runtime::spawn_blocking(move || {
         let action = desktop_control::begin_action("Moving pointer")?;
         let _ = emit_desktop_control_status(&app);
-        let result = desktop_input::move_pointer(x, y, confirmed, &action);
+        let result = desktop_input::move_pointer(window_handle, x, y, confirmed, &action);
         drop(action);
         let _ = emit_desktop_control_status(&app);
         result
@@ -4462,6 +4465,7 @@ async fn desktop_move_pointer(
 #[tauri::command]
 fn desktop_move_pointer(
     _app: tauri::AppHandle,
+    _window_handle: isize,
     _x: i32,
     _y: i32,
     _confirmed: bool,
@@ -4472,6 +4476,7 @@ fn desktop_move_pointer(
 #[tauri::command]
 async fn desktop_click_pointer(
     app: tauri::AppHandle,
+    window_handle: isize,
     x: i32,
     y: i32,
     confirmed: bool,
@@ -4479,7 +4484,7 @@ async fn desktop_click_pointer(
     tauri::async_runtime::spawn_blocking(move || {
         let action = desktop_control::begin_action("Clicking pointer")?;
         let _ = emit_desktop_control_status(&app);
-        let result = desktop_input::click_pointer(x, y, confirmed, &action);
+        let result = desktop_input::click_pointer(window_handle, x, y, confirmed, &action);
         drop(action);
         let _ = emit_desktop_control_status(&app);
         result
@@ -4491,6 +4496,7 @@ async fn desktop_click_pointer(
 #[tauri::command]
 fn desktop_click_pointer(
     _app: tauri::AppHandle,
+    _window_handle: isize,
     _x: i32,
     _y: i32,
     _confirmed: bool,
