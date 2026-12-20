@@ -1,0 +1,295 @@
+"""Typed desktop-control tool exposed only by the Windows desktop host."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from openjarvis.core.types import ToolResult
+from openjarvis.tools._stubs import BaseTool, ToolSpec
+from openjarvis.server.desktop_action_bridge import get_current_desktop_action_session
+
+
+_ACTION_RULES: dict[str, tuple[set[str], set[str], bool]] = {
+    # operation: (required fields, allowed fields, confirmation required)
+    "list_windows": (set(), set(), False),
+    "foreground_window": (set(), set(), False),
+    "inspect_window": ({"window_handle"}, {"window_handle"}, True),
+    "activate_window": ({"window_handle"}, {"window_handle"}, True),
+    "launch_application": ({"identifier"}, {"identifier"}, True),
+    "list_directory": ({"path"}, {"path"}, False),
+    "read_text_file": ({"path"}, {"path"}, True),
+    "create_directory": ({"path"}, {"path"}, True),
+    "write_text_file": (
+        {"path", "content"},
+        {"path", "content", "overwrite"},
+        True,
+    ),
+    "copy_file": ({"source", "destination"}, {"source", "destination"}, True),
+    "move_file": ({"source", "destination"}, {"source", "destination"}, True),
+    "delete_file": ({"path"}, {"path"}, True),
+    "delete_empty_directory": ({"path"}, {"path"}, True),
+    "focus_element": (
+        {
+            "window_handle",
+            "element_index",
+            "expected_name",
+            "expected_automation_id",
+            "expected_control_type",
+        },
+        {
+            "window_handle",
+            "element_index",
+            "expected_name",
+            "expected_automation_id",
+            "expected_control_type",
+        },
+        True,
+    ),
+    "invoke_button": (
+        {
+            "window_handle",
+            "element_index",
+            "expected_name",
+            "expected_automation_id",
+            "expected_control_type",
+        },
+        {
+            "window_handle",
+            "element_index",
+            "expected_name",
+            "expected_automation_id",
+            "expected_control_type",
+        },
+        True,
+    ),
+    "type_text": ({"text"}, {"text"}, True),
+    "move_pointer": ({"x", "y"}, {"x", "y"}, True),
+    "click_pointer": ({"x", "y"}, {"x", "y"}, True),
+}
+
+_INTEGER_FIELDS = {
+    "window_handle",
+    "element_index",
+    "expected_control_type",
+    "x",
+    "y",
+}
+_STRING_LIMITS = {
+    "identifier": 1024,
+    "path": 4096,
+    "source": 4096,
+    "destination": 4096,
+    "content": 1_048_576,
+    "text": 1000,
+    "expected_name": 1024,
+    "expected_automation_id": 1024,
+}
+
+
+def _validate_parameters(operation: str, parameters: Any) -> tuple[dict[str, Any], bool]:
+    rule = _ACTION_RULES.get(operation)
+    if rule is None:
+        raise ValueError("Unsupported desktop operation.")
+    if not isinstance(parameters, dict):
+        raise ValueError("The parameters field must be an object.")
+
+    required, allowed, needs_confirmation = rule
+    unknown = set(parameters) - allowed
+    missing = required - set(parameters)
+    if unknown:
+        raise ValueError(f"Unexpected parameter(s): {', '.join(sorted(unknown))}.")
+    if missing:
+        raise ValueError(f"Missing parameter(s): {', '.join(sorted(missing))}.")
+
+    cleaned = dict(parameters)
+    for key, value in cleaned.items():
+        if key in _INTEGER_FIELDS:
+            if type(value) is not int:
+                raise ValueError(f"'{key}' must be an integer.")
+            minimum = 1 if key == "window_handle" else 0 if key == "element_index" else None
+            if minimum is not None and value < minimum:
+                raise ValueError(f"'{key}' is outside the allowed range.")
+            if key == "expected_control_type" and value <= 0:
+                raise ValueError("'expected_control_type' must be positive.")
+            continue
+        if key == "overwrite":
+            if type(value) is not bool:
+                raise ValueError("'overwrite' must be true or false.")
+            continue
+        if key in _STRING_LIMITS:
+            allow_empty = key in {"content", "expected_name", "expected_automation_id"}
+            if (
+                not isinstance(value, str)
+                or (not value and not allow_empty)
+                or len(value) > _STRING_LIMITS[key]
+            ):
+                raise ValueError(f"'{key}' must be a string within its size limit.")
+            if "\x00" in value:
+                raise ValueError(f"'{key}' cannot contain a NUL character.")
+            if key == "text" and any(ord(char) < 32 or ord(char) == 127 for char in value):
+                raise ValueError("'text' cannot contain control characters.")
+
+    if operation in {"focus_element", "invoke_button"}:
+        if not cleaned["expected_name"] and not cleaned["expected_automation_id"]:
+            raise ValueError("A control name or automation ID is required.")
+        if operation == "invoke_button" and cleaned["expected_control_type"] != 50000:
+            raise ValueError("Only a standard Button control can be invoked.")
+
+    if operation == "write_text_file":
+        overwrite = cleaned.get("overwrite", False)
+        if type(overwrite) is not bool:
+            raise ValueError("'overwrite' must be true or false.")
+        cleaned["overwrite"] = overwrite
+
+    if operation == "type_text" and not 1 <= len(cleaned["text"]) <= 1000:
+        raise ValueError("'text' must contain between 1 and 1000 characters.")
+
+    return cleaned, needs_confirmation
+
+
+def _action_summary(operation: str, parameters: dict[str, Any]) -> str:
+    labels = {
+        "list_windows": "List visible desktop windows",
+        "foreground_window": "Read the foreground desktop window",
+        "inspect_window": f"Inspect UI controls in window {parameters['window_handle']}",
+        "activate_window": f"Switch to window {parameters['window_handle']}",
+        "launch_application": f"Launch application {parameters['identifier']}",
+        "list_directory": f"List folder {parameters['path']}",
+        "read_text_file": (
+            f"Read {parameters['path']} and share its contents with the active AI conversation"
+        ),
+        "create_directory": f"Create folder {parameters['path']}",
+        "write_text_file": (
+            f"{'Overwrite' if parameters.get('overwrite') else 'Write'} text file "
+            f"{parameters['path']}; content preview: {parameters['content'][:140]!r}"
+        ),
+        "copy_file": f"Copy {parameters['source']} to {parameters['destination']}",
+        "move_file": f"Move {parameters['source']} to {parameters['destination']}",
+        "delete_file": f"Delete file {parameters['path']}",
+        "delete_empty_directory": f"Delete empty folder {parameters['path']}",
+        "focus_element": (
+            f"Focus '{parameters['expected_name'] or parameters['expected_automation_id']}' "
+            f"in window {parameters['window_handle']}"
+        ),
+        "invoke_button": (
+            f"Activate button '{parameters['expected_name'] or parameters['expected_automation_id']}' "
+            f"in window {parameters['window_handle']}"
+        ),
+        "type_text": f"Type this text into the foreground window: {parameters['text'][:140]!r}",
+        "move_pointer": f"Move the pointer to ({parameters['x']}, {parameters['y']})",
+        "click_pointer": f"Click once at ({parameters['x']}, {parameters['y']})",
+    }
+    return labels[operation][:500]
+
+
+class DesktopActionTool(BaseTool):
+    """Send one bounded native desktop operation to the active Tauri UI."""
+
+    tool_id = "desktop_action"
+
+    @property
+    def spec(self) -> ToolSpec:
+        return ToolSpec(
+            name="desktop_action",
+            description=(
+                "Perform exactly one native operation in the user's current Windows desktop. "
+                "Supported operations and parameters: list_windows {} ; foreground_window {} ; "
+                "inspect_window {window_handle} ; activate_window {window_handle} ; "
+                "launch_application {identifier} ; list_directory {path} ; "
+                "read_text_file {path} ; create_directory {path} ; "
+                "write_text_file {path, content, overwrite?} ; copy_file {source, destination} ; "
+                "move_file {source, destination} ; delete_file {path} ; "
+                "delete_empty_directory {path} ; focus_element and invoke_button "
+                "{window_handle, element_index, expected_name, expected_automation_id, "
+                "expected_control_type} ; type_text {text} ; move_pointer and click_pointer "
+                "{x, y}. For a control, provide an empty string for the unused name or automation "
+                "ID; at least one must identify it. invoke_button accepts only standard Button "
+                "controls (control type 50000). Inspecting window UI and reading file contents "
+                "also require approval because they share local information with the active AI "
+                "conversation. Low-sensitivity inventory reads do not require approval. Every "
+                "operation that changes the desktop, types, clicks, launches, creates, moves, "
+                "copies, writes or deletes pauses until the user approves it in the Jarvis UI. "
+                "Wait for the returned result before planning the next operation. Never claim "
+                "an operation succeeded unless the result says it did."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "operation": {
+                        "type": "string",
+                        "enum": sorted(_ACTION_RULES),
+                    },
+                    "parameters": {
+                        "type": "object",
+                        "description": "Arguments for the selected operation.",
+                        "additionalProperties": True,
+                    },
+                },
+                "required": ["operation", "parameters"],
+                "additionalProperties": False,
+            },
+            category="desktop",
+            timeout_seconds=135.0,
+            metadata={"execution_surface": "tauri_windows_desktop"},
+        )
+
+    def execute(self, **params: Any) -> ToolResult:
+        operation = params.get("operation")
+        try:
+            if set(params) != {"operation", "parameters"}:
+                raise ValueError("Expected only 'operation' and 'parameters'.")
+            if not isinstance(operation, str):
+                raise ValueError("'operation' must be a string.")
+            arguments, needs_confirmation = _validate_parameters(
+                operation,
+                params["parameters"],
+            )
+            session = get_current_desktop_action_session()
+            if session is None:
+                raise RuntimeError(
+                    "Native desktop actions are available only during an active "
+                    "Jarvis desktop chat stream."
+                )
+            response = session.request(
+                operation,
+                arguments,
+                summary=_action_summary(operation, arguments),
+                requires_confirmation=needs_confirmation,
+                timeout=120.0,
+            )
+            if not response.get("approved"):
+                return ToolResult(
+                    tool_name=self.spec.name,
+                    content="The user declined or the desktop action session ended.",
+                    success=False,
+                )
+            if not response.get("success"):
+                reason = response.get("error") or "The native operation failed."
+                return ToolResult(
+                    tool_name=self.spec.name,
+                    content=str(reason)[:4096],
+                    success=False,
+                )
+            result = response.get("result")
+            content = (
+                "Completed successfully."
+                if result is None
+                else result
+                if isinstance(result, str)
+                else json.dumps(result, ensure_ascii=False, default=str)
+            )
+            return ToolResult(
+                tool_name=self.spec.name,
+                content=content,
+                success=True,
+            )
+        except Exception as exc:
+            return ToolResult(
+                tool_name=self.spec.name,
+                content=f"Desktop action failed: {exc}",
+                success=False,
+            )
+
+
+__all__ = ["DesktopActionTool"]

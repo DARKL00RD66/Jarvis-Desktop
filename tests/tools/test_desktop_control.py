@@ -1,0 +1,144 @@
+"""Tests for the typed desktop-control agent tool."""
+
+from __future__ import annotations
+
+from openjarvis.core.types import ToolCall, ToolResult
+from openjarvis.server.desktop_action_bridge import (
+    get_current_desktop_action_session,
+    reset_current_desktop_action_session,
+    set_current_desktop_action_session,
+)
+from openjarvis.tools._stubs import BaseTool, ToolExecutor, ToolSpec
+from openjarvis.tools.desktop_control import DesktopActionTool, _validate_parameters
+
+
+def test_action_schema_requires_exact_operation_parameters():
+    params, confirmation = _validate_parameters("write_text_file", {
+        "path": "C:\\Temp\\note.txt",
+        "content": "",
+    })
+    assert params["overwrite"] is False
+    assert confirmation is True
+
+    try:
+        _validate_parameters("delete_file", {"path": "C:\\Temp\\a.txt", "recursive": True})
+    except ValueError as exc:
+        assert "Unexpected parameter" in str(exc)
+    else:
+        raise AssertionError("unknown parameters must be rejected")
+
+
+def test_button_activation_is_limited_to_standard_button_controls():
+    base = {
+        "window_handle": 100,
+        "element_index": 0,
+        "expected_name": "Save",
+        "expected_automation_id": "",
+        "expected_control_type": 50000,
+    }
+    _, confirmation = _validate_parameters("invoke_button", base)
+    assert confirmation is True
+
+    invalid = {**base, "expected_control_type": 50001}
+    try:
+        _validate_parameters("invoke_button", invalid)
+    except ValueError as exc:
+        assert "standard Button" in str(exc)
+    else:
+        raise AssertionError("non-button controls must not be invoked")
+
+
+def test_desktop_tool_uses_current_chat_session_and_returns_result():
+    class FakeSession:
+        def __init__(self):
+            self.received = None
+
+        def request(self, action, parameters, **kwargs):
+            self.received = (action, parameters, kwargs)
+            return {
+                "approved": True,
+                "success": True,
+                "result": [{"title": "Notepad"}],
+                "error": "",
+            }
+
+    session = FakeSession()
+    token = set_current_desktop_action_session(session)
+    try:
+        result = DesktopActionTool().execute(
+            operation="list_windows",
+            parameters={},
+        )
+    finally:
+        reset_current_desktop_action_session(token)
+
+    assert result.success is True
+    assert result.content == '[{"title": "Notepad"}]'
+    assert session.received[0] == "list_windows"
+    assert session.received[1] == {}
+    assert session.received[2]["requires_confirmation"] is False
+
+
+def test_tool_executor_propagates_request_context_to_worker_thread():
+    marker = object()
+
+    class ContextProbeTool(BaseTool):
+        @property
+        def spec(self):
+            return ToolSpec(
+                name="context_probe",
+                description="Returns whether the caller context reached this worker.",
+                parameters={"type": "object", "properties": {}},
+                timeout_seconds=2,
+            )
+
+        def execute(self, **params):
+            return ToolResult(
+                tool_name=self.spec.name,
+                content="present" if get_current_desktop_action_session() is marker else "missing",
+                success=True,
+            )
+
+    token = set_current_desktop_action_session(marker)
+    try:
+        result = ToolExecutor([ContextProbeTool()]).execute(
+            ToolCall(id="call-1", name="context_probe", arguments="{}")
+        )
+    finally:
+        reset_current_desktop_action_session(token)
+
+    assert result.success is True
+    assert result.content == "present"
+
+
+def test_desktop_action_tool_fails_closed_without_active_chat_session():
+    token = set_current_desktop_action_session(None)
+    try:
+        result = DesktopActionTool().execute(
+            operation="list_windows",
+            parameters={},
+        )
+    finally:
+        reset_current_desktop_action_session(token)
+
+    assert result.success is False
+    assert "active Jarvis desktop chat stream" in result.content
+
+
+def test_reading_local_content_requires_user_approval():
+    _, inspect_requires_confirmation = _validate_parameters(
+        "inspect_window",
+        {"window_handle": 123},
+    )
+    _, read_requires_confirmation = _validate_parameters(
+        "read_text_file",
+        {"path": "C:\\Temp\\private.txt"},
+    )
+    _, listing_requires_confirmation = _validate_parameters(
+        "list_directory",
+        {"path": "C:\\Temp"},
+    )
+
+    assert inspect_requires_confirmation is True
+    assert read_requires_confirmation is True
+    assert listing_requires_confirmation is False

@@ -286,6 +286,46 @@ def create_app(
     app.state.model = model
     app.state.agent = agent
     app.state.bus = bus
+
+    # Native desktop actions are opt-in and enabled only by the Tauri desktop
+    # host. The tool is attached to the configured agent's normal ToolExecutor.
+    desktop_action_broker = None
+    if os.name == "nt" and os.environ.get("JARVIS_DESKTOP_BRIDGE_ENABLED") == "1":
+        try:
+            from openjarvis.server.desktop_action_bridge import DesktopActionBroker
+            from openjarvis.tools.desktop_control import DesktopActionTool
+
+            agent_tools = getattr(agent, "_tools", None)
+            executor = getattr(agent, "_executor", None)
+            executor_tools = getattr(executor, "_tools", None)
+            if isinstance(agent_tools, list) and isinstance(executor_tools, dict):
+                existing = next(
+                    (
+                        tool
+                        for tool in agent_tools
+                        if getattr(getattr(tool, "spec", None), "name", "")
+                        == "desktop_action"
+                    ),
+                    None,
+                )
+                if existing is None:
+                    desktop_tool = DesktopActionTool()
+                    agent_tools.append(desktop_tool)
+                    executor_tools[desktop_tool.spec.name] = desktop_tool
+                    desktop_action_broker = DesktopActionBroker()
+                elif isinstance(existing, DesktopActionTool):
+                    desktop_action_broker = DesktopActionBroker()
+                else:
+                    logger.error(
+                        "Desktop bridge disabled: the desktop_action tool name is already occupied."
+                    )
+            else:
+                logger.warning(
+                    "Desktop bridge requested but the configured agent does not expose a mutable ToolExecutor."
+                )
+        except Exception:
+            logger.exception("Could not initialize the native desktop action bridge.")
+    app.state.desktop_action_broker = desktop_action_broker
     app.state.engine_name = engine_name
     app.state.agent_name = agent_name or (
         getattr(agent, "agent_id", None) if agent else None

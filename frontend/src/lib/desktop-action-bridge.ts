@@ -1,0 +1,238 @@
+import {
+  activateDesktopWindow,
+  copyDesktopFile,
+  createDesktopDirectory,
+  deleteDesktopFile,
+  deleteEmptyDesktopDirectory,
+  desktopClickPointer,
+  desktopMovePointer,
+  desktopTypeText,
+  getDesktopControlStatus,
+  getDesktopWindows,
+  getForegroundDesktopWindow,
+  inspectDesktopWindow,
+  isTauri,
+  launchDesktopApplication,
+  listDesktopDirectory,
+  moveDesktopFile,
+  readDesktopTextFile,
+  startDesktopControl,
+  writeDesktopTextFile,
+  apiFetch,
+} from './api';
+
+export interface DesktopActionRequest {
+  session_id: string;
+  request_id: string;
+  action: string;
+  parameters: Record<string, unknown>;
+  summary: string;
+  requires_confirmation: boolean;
+}
+
+export interface DesktopActionOutcome {
+  approved: boolean;
+  success: boolean;
+  error?: string;
+}
+
+async function submitResult(
+  request: DesktopActionRequest,
+  response: {
+    approved: boolean;
+    success: boolean;
+    result?: unknown;
+    error?: string;
+  },
+): Promise<void> {
+  const http = await apiFetch('/v1/desktop/actions/result', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      session_id: request.session_id,
+      request_id: request.request_id,
+      ...response,
+    }),
+  });
+  if (!http.ok) {
+    const body = await http.text().catch(() => '');
+    throw new Error(body || `Could not return desktop action result (${http.status}).`);
+  }
+}
+
+function asInteger(parameters: Record<string, unknown>, key: string): number {
+  const value = parameters[key];
+  if (typeof value !== 'number' || !Number.isSafeInteger(value)) {
+    throw new Error(`Invalid desktop action parameter: ${key}.`);
+  }
+  return value;
+}
+
+function asString(parameters: Record<string, unknown>, key: string): string {
+  const value = parameters[key];
+  if (typeof value !== 'string') {
+    throw new Error(`Invalid desktop action parameter: ${key}.`);
+  }
+  return value;
+}
+
+async function executeNativeAction(
+  action: string,
+  parameters: Record<string, unknown>,
+  confirmed: boolean,
+): Promise<unknown> {
+  switch (action) {
+    case 'list_windows':
+      return getDesktopWindows();
+    case 'foreground_window':
+      return getForegroundDesktopWindow();
+    case 'inspect_window':
+      return inspectDesktopWindow(asInteger(parameters, 'window_handle'));
+    case 'activate_window':
+      return activateDesktopWindow(asInteger(parameters, 'window_handle'));
+    case 'launch_application':
+      return launchDesktopApplication(asString(parameters, 'identifier'), confirmed);
+    case 'list_directory':
+      return listDesktopDirectory(asString(parameters, 'path'));
+    case 'read_text_file':
+      return readDesktopTextFile(asString(parameters, 'path'));
+    case 'create_directory':
+      return createDesktopDirectory(asString(parameters, 'path'), confirmed);
+    case 'write_text_file':
+      return writeDesktopTextFile(
+        asString(parameters, 'path'),
+        asString(parameters, 'content'),
+        parameters.overwrite === true,
+        confirmed,
+      );
+    case 'copy_file':
+      return copyDesktopFile(
+        asString(parameters, 'source'),
+        asString(parameters, 'destination'),
+        confirmed,
+      );
+    case 'move_file':
+      return moveDesktopFile(
+        asString(parameters, 'source'),
+        asString(parameters, 'destination'),
+        confirmed,
+      );
+    case 'delete_file':
+      return deleteDesktopFile(asString(parameters, 'path'), confirmed);
+    case 'delete_empty_directory':
+      return deleteEmptyDesktopDirectory(asString(parameters, 'path'), confirmed);
+    case 'focus_element':
+    case 'invoke_button': {
+      if (!isTauri()) throw new Error('Desktop control is available only in the desktop app.');
+      const { invoke } = await import('@tauri-apps/api/core');
+      const command = action === 'focus_element'
+        ? 'focus_desktop_element'
+        : 'invoke_desktop_button';
+      return invoke(command, {
+        windowHandle: asInteger(parameters, 'window_handle'),
+        elementIndex: asInteger(parameters, 'element_index'),
+        expectedName: asString(parameters, 'expected_name'),
+        expectedAutomationId: asString(parameters, 'expected_automation_id'),
+        expectedControlType: asInteger(parameters, 'expected_control_type'),
+      });
+    }
+    case 'type_text':
+      return desktopTypeText(asString(parameters, 'text'), confirmed);
+    case 'move_pointer':
+      return desktopMovePointer(
+        asInteger(parameters, 'x'),
+        asInteger(parameters, 'y'),
+        confirmed,
+      );
+    case 'click_pointer':
+      return desktopClickPointer(
+        asInteger(parameters, 'x'),
+        asInteger(parameters, 'y'),
+        confirmed,
+      );
+    default:
+      throw new Error(`Unsupported desktop action: ${action}.`);
+  }
+}
+
+/**
+ * Ask for approval when required, invoke only the fixed native allowlist, and
+ * return the result to the exact chat session that requested the action.
+ */
+export async function handleDesktopActionRequest(
+  request: DesktopActionRequest,
+  signal?: AbortSignal,
+): Promise<DesktopActionOutcome> {
+  if (
+    !/^[a-f0-9]{32}$/i.test(request.session_id)
+    || !/^[a-f0-9]{32}$/i.test(request.request_id)
+    || !request.parameters
+    || typeof request.parameters !== 'object'
+    || Array.isArray(request.parameters)
+    || typeof request.summary !== 'string'
+    || typeof request.requires_confirmation !== 'boolean'
+  ) {
+    throw new Error('Invalid native desktop action request.');
+  }
+
+  if (!isTauri()) {
+    await submitResult(request, {
+      approved: false,
+      success: false,
+      error: 'Native desktop actions are available only in the Jarvis desktop app.',
+    });
+    return { approved: false, success: false };
+  }
+
+  if (signal?.aborted) {
+    return { approved: false, success: false, error: 'Chat was cancelled.' };
+  }
+
+  let approved = !request.requires_confirmation;
+  try {
+    if (request.requires_confirmation) {
+      const alreadyArmed = await getDesktopControlStatus();
+      if (signal?.aborted) {
+        return { approved: false, success: false, error: 'Chat was cancelled.' };
+      }
+      const armNotice = alreadyArmed
+        ? ''
+        : '\n\nDesktop control is currently off. Approval will arm it for this task.';
+      approved = window.confirm(
+        `Jarvis requests permission to perform this action:\n\n${request.summary}${armNotice}`,
+      );
+      if (!approved) {
+        await submitResult(request, {
+          approved: false,
+          success: false,
+          error: 'The user declined this action.',
+        });
+        return { approved: false, success: false };
+      }
+      if (!alreadyArmed) {
+        const armed = await startDesktopControl();
+        if (!armed) throw new Error('Desktop control could not be enabled.');
+      }
+    }
+
+    if (signal?.aborted) {
+      return { approved: false, success: false, error: 'Chat was cancelled.' };
+    }
+
+    const result = await executeNativeAction(
+      request.action,
+      request.parameters ?? {},
+      approved,
+    );
+    await submitResult(request, { approved, success: true, result });
+    return { approved, success: true };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    await submitResult(request, {
+      approved,
+      success: false,
+      error: message.slice(0, 2048),
+    });
+    return { approved, success: false, error: message };
+  }
+}

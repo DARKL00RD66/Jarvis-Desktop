@@ -2119,6 +2119,9 @@ async fn boot_backend(backend: SharedBackend, status: SharedStatus) {
     // additions aren't accidentally stripped.
     prepare_subprocess_for_appimage(&mut cmd);
     prepare_backend_python(&mut cmd);
+    // This server is hosted by the Tauri desktop process, so it may expose
+    // the authenticated one-time native-action response endpoint.
+    cmd.env("JARVIS_DESKTOP_BRIDGE_ENABLED", "1");
 
     // Inject cloud API keys from secure desktop storage.
     for (key, value) in cloud_keys_for_inference(&cfg) {

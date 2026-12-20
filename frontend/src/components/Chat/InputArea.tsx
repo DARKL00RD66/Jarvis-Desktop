@@ -6,6 +6,7 @@ import { streamChat, streamResearch } from '../../lib/sse';
 import { fetchSavings, isTauri } from '../../lib/api';
 import { listConnectors, getSyncStatus } from '../../lib/connectors-api';
 import { serializeToolCallArguments } from '../../lib/tool-call';
+import { handleDesktopActionRequest } from '../../lib/desktop-action-bridge';
 import {
   audioFromCompletionChunk,
   engineFromCompletionChunk,
@@ -415,6 +416,50 @@ export function InputArea() {
             timestamp: Date.now(), level: 'info', category: 'chat',
             message: `Generating with ${selectedModel}...`,
           });
+        } else if (eventName === 'desktop_action_request') {
+          try {
+            const desktopRequest = JSON.parse(sseEvent.data);
+            setStreamState({ phase: desktopRequest.summary || 'Executing desktop action...' });
+            useAppStore.getState().addLogEntry({
+              timestamp: Date.now(),
+              level: 'info',
+              category: 'desktop',
+              message: `Requested: ${desktopRequest.summary || desktopRequest.action}`,
+            });
+            const outcome = await handleDesktopActionRequest(
+              desktopRequest,
+              controller.signal,
+            );
+            if (outcome.success) {
+              toast.success(desktopRequest.summary || 'Desktop action completed.');
+              useAppStore.getState().addLogEntry({
+                timestamp: Date.now(),
+                level: 'info',
+                category: 'desktop',
+                message: `Completed: ${desktopRequest.summary || desktopRequest.action}`,
+              });
+            } else if (outcome.approved) {
+              toast.error(outcome.error || 'Desktop action failed.');
+              useAppStore.getState().addLogEntry({
+                timestamp: Date.now(),
+                level: 'error',
+                category: 'desktop',
+                message: outcome.error || 'Desktop action failed.',
+              });
+            } else {
+              toast.info('Desktop action declined or cancelled.');
+            }
+            setStreamState({ phase: 'Agent thinking...' });
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            toast.error(`Desktop action error: ${message}`);
+            useAppStore.getState().addLogEntry({
+              timestamp: Date.now(),
+              level: 'error',
+              category: 'desktop',
+              message,
+            });
+          }
         } else if (eventName === 'tool_call_start') {
           try {
             const data = JSON.parse(sseEvent.data);

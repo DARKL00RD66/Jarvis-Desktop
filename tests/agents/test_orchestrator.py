@@ -12,6 +12,11 @@ from openjarvis.agents._stubs import AgentContext
 from openjarvis.agents.orchestrator import OrchestratorAgent
 from openjarvis.core.events import EventBus, EventType
 from openjarvis.core.types import Conversation, Message, Role, ToolResult
+from openjarvis.server.desktop_action_bridge import (
+    get_current_desktop_action_session,
+    reset_current_desktop_action_session,
+    set_current_desktop_action_session,
+)
 from openjarvis.tools._stubs import BaseTool, ToolSpec
 
 # ---------------------------------------------------------------------------
@@ -1040,3 +1045,62 @@ class TestOrchestratorLoopGuardPerRun:
             result = agent.run("What is 2+2?")
             assert result.tool_results[0].success is True
             assert result.tool_results[0].content == "4"
+
+
+
+class _DesktopContextProbe(BaseTool):
+    @property
+    def spec(self) -> ToolSpec:
+        return ToolSpec(
+            name="desktop_context_probe",
+            description="Reports whether the active desktop request context is present.",
+            parameters={"type": "object", "properties": {}},
+        )
+
+    def execute(self, **params) -> ToolResult:
+        return ToolResult(
+            tool_name=self.spec.name,
+            content="present" if get_current_desktop_action_session() is _CONTEXT_MARKER else "missing",
+            success=True,
+        )
+
+
+_CONTEXT_MARKER = object()
+
+
+def test_parallel_tool_calls_preserve_chat_scoped_contextvars():
+    engine = MagicMock()
+    engine.engine_id = "mock"
+    engine.generate.side_effect = [
+        {
+            "content": "",
+            "tool_calls": [
+                {"id": "call_1", "name": "desktop_context_probe", "arguments": "{}"},
+                {"id": "call_2", "name": "desktop_context_probe", "arguments": "{}"},
+            ],
+            "usage": {"prompt_tokens": 5, "completion_tokens": 3, "total_tokens": 8},
+            "model": "test-model",
+            "finish_reason": "tool_calls",
+        },
+        {
+            "content": "Done.",
+            "usage": {"prompt_tokens": 10, "completion_tokens": 3, "total_tokens": 13},
+            "model": "test-model",
+            "finish_reason": "stop",
+        },
+    ]
+    agent = OrchestratorAgent(
+        engine,
+        "test-model",
+        tools=[_DesktopContextProbe()],
+        parallel_tools=True,
+    )
+    token = set_current_desktop_action_session(_CONTEXT_MARKER)
+    try:
+        result = agent.run("Run both probes.")
+    finally:
+        reset_current_desktop_action_session(token)
+
+    assert result.content == "Done."
+    assert len(result.tool_results) == 2
+    assert [item.content for item in result.tool_results] == ["present", "present"]

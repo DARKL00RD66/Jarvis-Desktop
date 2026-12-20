@@ -13,6 +13,7 @@ Supports two modes:
 from __future__ import annotations
 
 import concurrent.futures
+import contextvars
 import json
 import logging
 import re
@@ -523,9 +524,14 @@ class OrchestratorAgent(ToolUsingAgent):
                     with concurrent.futures.ThreadPoolExecutor(
                         max_workers=len(approved_calls),
                     ) as pool:
-                        futures = {
-                            pool.submit(_exec_tool, tc): tc for tc in approved_calls
-                        }
+                        futures = {}
+                        for tc in approved_calls:
+                            # ThreadPoolExecutor does not propagate ContextVars
+                            # automatically; preserve the active chat's native
+                            # desktop-action session for each parallel tool.
+                            tool_context = contextvars.copy_context()
+                            future = pool.submit(tool_context.run, _exec_tool, tc)
+                            futures[future] = tc
                         for future in concurrent.futures.as_completed(futures):
                             tc_orig = futures[future]
                             results_map[id(tc_orig)] = future.result()

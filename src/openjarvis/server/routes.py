@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import threading
 import uuid
@@ -32,6 +33,50 @@ from openjarvis.server.models import (
 )
 
 router = APIRouter()
+
+
+@router.post("/v1/desktop/actions/result")
+async def resolve_desktop_action_result(payload: dict[str, Any], request: Request):
+    """Resolve one pending native action belonging to an active chat stream."""
+    broker = getattr(request.app.state, "desktop_action_broker", None)
+    if broker is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Native desktop actions are not enabled for this server.",
+        )
+
+    allowed_fields = {"session_id", "request_id", "approved", "success", "result", "error"}
+    if set(payload) - allowed_fields:
+        raise HTTPException(status_code=400, detail="Unexpected desktop action response field.")
+
+    session_id = payload.get("session_id")
+    request_id = payload.get("request_id")
+    approved = payload.get("approved")
+    success = payload.get("success", False)
+    if (
+        not isinstance(session_id, str)
+        or len(session_id) != 32
+        or not isinstance(request_id, str)
+        or len(request_id) != 32
+        or type(approved) is not bool
+        or type(success) is not bool
+    ):
+        raise HTTPException(status_code=400, detail="Invalid desktop action response.")
+
+    accepted = broker.resolve(
+        session_id,
+        request_id,
+        approved=approved,
+        success=success,
+        result=payload.get("result"),
+        error=str(payload.get("error", "")),
+    )
+    if not accepted:
+        raise HTTPException(
+            status_code=409,
+            detail="The desktop action is no longer pending or has already been answered.",
+        )
+    return {"accepted": True}
 
 
 def _to_messages(chat_messages) -> list[Message]:
@@ -307,6 +352,11 @@ async def chat_completions(request_body: ChatCompletionRequest, request: Request
                 trace_store=getattr(request.app.state, "trace_store", None),
                 bus=getattr(request.app.state, "bus", None),
                 memory_service=getattr(request.app.state, "memory_service", None),
+                desktop_action_broker=getattr(
+                    request.app.state,
+                    "desktop_action_broker",
+                    None,
+                ),
             )
         return await _handle_stream(
             engine,
@@ -701,6 +751,7 @@ def _handle_agent(
     *,
     trace_store=None,
     bus=None,
+    desktop_action_session=None,
 ) -> ChatCompletionResponse:
     """Run through agent.
 
@@ -727,20 +778,36 @@ def _handle_agent(
     # Locked for the full override-run-restore cycle (#759): only the
     # override/restore lines racing wouldn't be enough, since agent.run()
     # itself reads self._model throughout the call.
-    with _get_agent_model_lock(agent):
-        original_model = agent._model
-        if model:
-            agent._model = model
-        try:
-            if trace_store is not None:
-                from openjarvis.traces.collector import TraceCollector
+    session_token = None
+    if desktop_action_session is not None:
+        from openjarvis.server.desktop_action_bridge import (
+            set_current_desktop_action_session,
+        )
 
-                collector = TraceCollector(agent, store=trace_store, bus=bus)
-                result = collector.run(input_text, context=ctx)
-            else:
-                result = agent.run(input_text, context=ctx)
-        finally:
-            agent._model = original_model
+        session_token = set_current_desktop_action_session(desktop_action_session)
+
+    try:
+        with _get_agent_model_lock(agent):
+            original_model = agent._model
+            if model:
+                agent._model = model
+            try:
+                if trace_store is not None:
+                    from openjarvis.traces.collector import TraceCollector
+
+                    collector = TraceCollector(agent, store=trace_store, bus=bus)
+                    result = collector.run(input_text, context=ctx)
+                else:
+                    result = agent.run(input_text, context=ctx)
+            finally:
+                agent._model = original_model
+    finally:
+        if session_token is not None:
+            from openjarvis.server.desktop_action_bridge import (
+                reset_current_desktop_action_session,
+            )
+
+            reset_current_desktop_action_session(session_token)
 
     usage = UsageInfo(
         prompt_tokens=result.metadata.get("prompt_tokens", 0),
@@ -785,6 +852,7 @@ async def _handle_agent_stream(
     trace_store=None,
     bus=None,
     memory_service=None,
+    desktop_action_broker=None,
 ):
     """Run the configured agent and return its result as an SSE response.
 
@@ -804,6 +872,12 @@ async def _handle_agent_stream(
             query_text = message.content
             break
 
+    desktop_session = (
+        desktop_action_broker.create_session(asyncio.get_running_loop())
+        if desktop_action_broker is not None
+        else None
+    )
+
     async def generate():
         first_chunk = ChatCompletionChunk(
             id=chunk_id,
@@ -813,15 +887,50 @@ async def _handle_agent_stream(
         yield f"data: {first_chunk.model_dump_json()}\n\n"
 
         try:
-            response = await asyncio.to_thread(
-                _handle_agent,
-                agent,
-                model,
-                req,
-                complexity_info,
-                trace_store=trace_store,
-                bus=bus,
-            )
+            if desktop_session is None:
+                response = await asyncio.to_thread(
+                    _handle_agent,
+                    agent,
+                    model,
+                    req,
+                    complexity_info,
+                    trace_store=trace_store,
+                    bus=bus,
+                )
+            else:
+                agent_task = asyncio.create_task(
+                    asyncio.to_thread(
+                        _handle_agent,
+                        agent,
+                        model,
+                        req,
+                        complexity_info,
+                        trace_store=trace_store,
+                        bus=bus,
+                        desktop_action_session=desktop_session,
+                    )
+                )
+                try:
+                    while not agent_task.done():
+                        try:
+                            action_request = await asyncio.wait_for(
+                                desktop_session.events.get(),
+                                timeout=0.15,
+                            )
+                        except asyncio.TimeoutError:
+                            continue
+                        yield (
+                            "event: desktop_action_request\n"
+                            f"data: {json.dumps(action_request, ensure_ascii=False)}\n\n"
+                        )
+                    response = await agent_task
+                finally:
+                    desktop_action_broker.close_session(desktop_session.session_id)
+                    if not agent_task.done():
+                        # Cancelling this task cannot stop Python's worker
+                        # thread, but it prevents an orphaned asyncio task;
+                        # closing the session wakes any tool waiting for UI.
+                        agent_task.cancel()
         except Exception as exc:
             logging.getLogger("openjarvis.server").error(
                 "Agent stream error: %s",

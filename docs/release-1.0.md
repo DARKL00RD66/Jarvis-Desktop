@@ -62,7 +62,7 @@ Ship a dependable Windows desktop assistant that can converse, accept voice inpu
 
 ## Current status
 
-The native Windows foundation is implemented and its latest recorded Windows CI run passed. The AI-to-native bridge and end-to-end validation are not complete. The overall project estimate remains 43%; that estimate is not a release-readiness score.
+The native Windows foundation is implemented and its latest recorded Windows CI run passed. A typed Python/React/Tauri bridge and automated tests have been added for validation; the bridge is not considered complete until its CI checks pass. Multi-application task workflows and Windows 10 runtime validation remain outstanding. The overall project estimate remains 43%; that estimate is not a release-readiness score.
 
 ## Working rule
 
