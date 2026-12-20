@@ -95,7 +95,7 @@ pub fn activate_window(
     action.ensure_active()?;
     let hwnd = HWND(handle as *mut std::ffi::c_void);
     unsafe {
-        if !IsWindow(hwnd).as_bool() {
+        if !IsWindow(Some(hwnd)).as_bool() {
             return Err("The selected window no longer exists. Refresh the window list.".into());
         }
         if !IsWindowVisible(hwnd).as_bool() {
