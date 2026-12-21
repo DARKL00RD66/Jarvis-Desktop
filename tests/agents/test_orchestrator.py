@@ -1669,9 +1669,7 @@ def test_native_task_replans_after_application_launch_fails():
     finally:
         reset_current_desktop_action_session(token)
 
-    assert result.content == (
-        "Notepad was unavailable, so I used Calculator instead."
-    )
+    assert result.content == ("Notepad was unavailable, so I used Calculator instead.")
     assert result.turns == 6
     assert not result.tool_results[0].success
     assert "Application not found" in result.tool_results[0].content
