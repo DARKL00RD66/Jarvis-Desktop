@@ -310,7 +310,6 @@ pub fn inspect_window(window_handle: isize) -> Result<Vec<DesktopElement>, Strin
     Ok(elements)
 }
 
-
 /// Set a confirmed value in a revalidated, standard editable UIA Edit control.
 pub fn set_edit_value(
     window_handle: isize,

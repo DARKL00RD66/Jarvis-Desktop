@@ -61,7 +61,25 @@ _ACTION_RULES: dict[str, tuple[set[str], set[str], bool]] = {
         },
         True,
     ),
-    "set_edit_value": (\n        {"window_handle", "element_index", "expected_name", "expected_automation_id", "expected_control_type", "value"},\n        {"window_handle", "element_index", "expected_name", "expected_automation_id", "expected_control_type", "value"},\n        True,\n    ),\n    "type_text": ({"window_handle", "text"}, {"window_handle", "text"}, True),
+    "set_edit_value": (
+        {
+            "window_handle",
+            "element_index",
+            "expected_name",
+            "expected_automation_id",
+            "expected_control_type",
+            "value",
+        },
+        {
+            "window_handle",
+            "element_index",
+            "expected_name",
+            "expected_automation_id",
+            "expected_control_type",
+            "value",
+        },
+        True,
+    ),\n    "type_text": ({"window_handle", "text"}, {"window_handle", "text"}, True),
     "move_pointer": ({"window_handle", "x", "y"}, {"window_handle", "x", "y"}, True),
     "click_pointer": ({"window_handle", "x", "y"}, {"window_handle", "x", "y"}, True),
 }
