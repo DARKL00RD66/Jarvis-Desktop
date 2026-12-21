@@ -79,7 +79,8 @@ _ACTION_RULES: dict[str, tuple[set[str], set[str], bool]] = {
             "value",
         },
         True,
-    ),\n    "type_text": ({"window_handle", "text"}, {"window_handle", "text"}, True),
+    ),
+    "type_text": ({"window_handle", "text"}, {"window_handle", "text"}, True),
     "move_pointer": ({"window_handle", "x", "y"}, {"window_handle", "x", "y"}, True),
     "click_pointer": ({"window_handle", "x", "y"}, {"window_handle", "x", "y"}, True),
 }
