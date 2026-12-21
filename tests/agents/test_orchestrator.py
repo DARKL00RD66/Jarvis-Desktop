@@ -1550,3 +1550,141 @@ def test_native_desktop_workflow_targets_two_applications_in_one_task():
         and "628" in message.content
         for message in calculator_selection_turn
     )
+
+
+def test_native_task_replans_after_application_launch_fails():
+    executed = []
+    calculator_window = {
+        "handle": 628,
+        "title": "Calculator",
+        "is_foreground": False,
+        "left": 920,
+        "top": 80,
+        "right": 1320,
+        "bottom": 600,
+    }
+
+    class FakeDesktopSession:
+        def request(self, action, parameters, **kwargs):
+            executed.append((action, dict(parameters), dict(kwargs)))
+            if action == "launch_application":
+                if parameters["identifier"] == "notepad":
+                    return {
+                        "approved": True,
+                        "success": False,
+                        "result": None,
+                        "error": "Application not found: notepad",
+                    }
+                result = {"launched": parameters["identifier"]}
+            elif action == "list_windows":
+                result = [calculator_window]
+            elif action == "activate_window":
+                result = {"activated_window": parameters["window_handle"]}
+            elif action == "type_text":
+                result = {
+                    "window_handle": parameters["window_handle"],
+                    "characters": len(parameters["text"]),
+                }
+            else:
+                raise AssertionError(f"Unexpected desktop action: {action}")
+            return {
+                "approved": True,
+                "success": True,
+                "result": result,
+                "error": "",
+            }
+
+    def tool_turn(call_id, operation, parameters):
+        arguments = json.dumps({"operation": operation, "parameters": parameters})
+        return {
+            "content": "",
+            "tool_calls": [
+                {
+                    "id": call_id,
+                    "name": "desktop_action",
+                    "arguments": arguments,
+                }
+            ],
+            "usage": {
+                "prompt_tokens": 5,
+                "completion_tokens": 3,
+                "total_tokens": 8,
+            },
+            "model": "test-model",
+            "finish_reason": "tool_calls",
+        }
+
+    engine = MagicMock()
+    engine.engine_id = "mock"
+    responses = [
+        tool_turn(
+            "launch_notepad",
+            "launch_application",
+            {"identifier": "notepad"},
+        ),
+        tool_turn(
+            "launch_calculator",
+            "launch_application",
+            {"identifier": "calc"},
+        ),
+        tool_turn("find_calculator", "list_windows", {}),
+        tool_turn(
+            "focus_calculator",
+            "activate_window",
+            {"window_handle": 628},
+        ),
+        tool_turn(
+            "enter_calculator_value",
+            "type_text",
+            {"window_handle": 628, "text": "42"},
+        ),
+        {
+            "content": "Notepad was unavailable, so I used Calculator instead.",
+            "usage": {
+                "prompt_tokens": 30,
+                "completion_tokens": 8,
+                "total_tokens": 38,
+            },
+            "model": "test-model",
+            "finish_reason": "stop",
+        },
+    ]
+    observed_turn_messages = []
+
+    def generate(messages, **kwargs):
+        observed_turn_messages.append(list(messages))
+        return responses.pop(0)
+
+    engine.generate.side_effect = generate
+    agent = OrchestratorAgent(
+        engine,
+        "test-model",
+        tools=[DesktopActionTool()],
+        parallel_tools=True,
+    )
+    session = FakeDesktopSession()
+    token = set_current_desktop_action_session(session)
+    try:
+        result = agent.run("Open Notepad, or use Calculator if Notepad is unavailable.")
+    finally:
+        reset_current_desktop_action_session(token)
+
+    assert result.content == (
+        "Notepad was unavailable, so I used Calculator instead."
+    )
+    assert result.turns == 6
+    assert not result.tool_results[0].success
+    assert "Application not found" in result.tool_results[0].content
+    assert all(item.success for item in result.tool_results[1:])
+    assert [action for action, _, _ in executed] == [
+        "launch_application",
+        "launch_application",
+        "list_windows",
+        "activate_window",
+        "type_text",
+    ]
+    assert executed[4][1] == {"window_handle": 628, "text": "42"}
+    assert any(
+        message.role == Role.TOOL and "Application not found" in message.content
+        for message in observed_turn_messages[1]
+    )
