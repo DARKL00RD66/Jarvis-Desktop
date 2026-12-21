@@ -2,8 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../lib/store', () => ({
-  useAppStore: (selector: (state: { settings: { voiceOutputEnabled: boolean } }) => unknown) =>
-    selector({ settings: { voiceOutputEnabled: true } }),
+  useAppStore: (selector: (state: { settings: { voiceOutputEnabled: boolean; voiceId: string; voiceBackend: string } }) => unknown) =>
+    selector({ settings: { voiceOutputEnabled: true, voiceId: 'bm_lewis', voiceBackend: 'kokoro' } }),
 }));
 vi.mock('../../hooks/useTts', () => ({ useTts: vi.fn() }));
 
@@ -14,6 +14,7 @@ describe('read-aloud feedback', () => {
   it('shows pause and stop controls while this message is playing', () => {
     vi.mocked(useTts).mockReturnValue({
       available: true,
+      backend: 'kokoro',
       state: 'speaking',
       speakingId: 'active-message',
       error: null,
@@ -38,6 +39,7 @@ describe('read-aloud feedback', () => {
   it('shows a playback error beside the message that failed', () => {
     vi.mocked(useTts).mockReturnValue({
       available: true,
+      backend: 'kokoro',
       state: 'idle',
       speakingId: null,
       error: 'Playback failed',

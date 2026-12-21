@@ -319,6 +319,26 @@ def test_tts_health_reports_backend(mock_tts_backend):
     assert data["backend"] == "mock_tts"
 
 
+def test_tts_voices_reports_backend_catalog(mock_tts_backend):
+    mock_tts_backend.available_voices.return_value = ["bm_george", "bm_lewis"]
+    client = _tts_app(mock_tts_backend)
+
+    data = client.get("/v1/speech/tts/voices").json()
+
+    assert data["available"] is True
+    assert data["backend"] == "mock_tts"
+    assert data["voices"] == ["bm_george", "bm_lewis"]
+
+
+def test_tts_voices_without_backend_returns_empty_catalog():
+    client = _tts_app(None)
+
+    data = client.get("/v1/speech/tts/voices").json()
+
+    assert data["available"] is False
+    assert data["voices"] == []
+
+
 def test_tts_health_without_backend():
     client = _tts_app(None)
 

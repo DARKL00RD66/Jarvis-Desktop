@@ -1208,6 +1208,38 @@ async def tts_health(request: Request):
     }
 
 
+@speech_router.get("/tts/voices")
+async def tts_voices(request: Request):
+    """List voice IDs supported by the currently resolved TTS backend."""
+    backend = await _resolve_tts_backend(request)
+    if backend is None:
+        return {
+            "available": False,
+            "voices": [],
+            "reason": "No text-to-speech backend available",
+        }
+
+    voice_id, speed = _tts_voice_and_speed(request, backend)
+    try:
+        voices = await asyncio.to_thread(backend.available_voices)
+    except Exception:
+        logger.warning("Could not list TTS voices", exc_info=True)
+        voices = []
+
+    if not isinstance(voices, (list, tuple)):
+        voices = []
+    voice_ids = list(dict.fromkeys(
+        item for item in voices if isinstance(item, str) and item
+    ))
+    return {
+        "available": True,
+        "backend": getattr(backend, "backend_id", ""),
+        "voice_id": voice_id,
+        "speed": speed,
+        "voices": voice_ids,
+    }
+
+
 # ---- Feedback routes ----
 
 feedback_router = APIRouter(prefix="/v1/feedback", tags=["feedback"])

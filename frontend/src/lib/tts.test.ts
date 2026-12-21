@@ -93,6 +93,18 @@ describe('shared voice output', () => {
     expect(useTtsStore.getState().speakingId).toBe('m1');
   });
 
+  it('uses a selected voice only when it matches the active backend', async () => {
+    health.mockResolvedValue({ available: true, backend: 'kokoro' });
+    await useTtsStore.getState().ensureHealth();
+    synth.mockResolvedValue(new Blob(['wav']));
+
+    await useTtsStore.getState().speak('m1', 'Hello', 'bm_lewis', 'kokoro');
+    expect(synth.mock.calls[0][1]?.voiceId).toBe('bm_lewis');
+
+    await useTtsStore.getState().speak('m2', 'Hello', 'old-cartesia-voice', 'cartesia');
+    expect(synth.mock.calls[1][1]?.voiceId).toBeUndefined();
+  });
+
   it('starting a second message stops the first instead of overlapping it', async () => {
     synth.mockResolvedValue(new Blob(['wav']));
 

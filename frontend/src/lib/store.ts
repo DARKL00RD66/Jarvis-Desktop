@@ -109,6 +109,8 @@ interface Settings {
   voiceOutputEnabled: boolean;
   voiceAutoplay: boolean;
   voiceVolume: number;
+  voiceId: string;
+  voiceBackend: string;
   // IANA time zone for dates in answers; '' = this device's zone.
   timeZone: string;
 }
@@ -127,6 +129,8 @@ function loadSettings(): Settings {
     voiceOutputEnabled: false,
     voiceAutoplay: false,
     voiceVolume: 1,
+    voiceId: '',
+    voiceBackend: '',
     timeZone: '',
   };
   try {

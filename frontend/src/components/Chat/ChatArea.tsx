@@ -34,6 +34,8 @@ export function ChatArea() {
   // autoSpokenId fences the message so re-renders cannot repeat it.
   const voiceOutputEnabled = useAppStore((s) => s.settings.voiceOutputEnabled);
   const voiceAutoplay = useAppStore((s) => s.settings.voiceAutoplay);
+  const voiceId = useAppStore((s) => s.settings.voiceId);
+  const voiceBackend = useAppStore((s) => s.settings.voiceBackend);
   const voiceVolume = useAppStore((s) => s.settings.voiceVolume);
 
   useEffect(() => {
@@ -87,9 +89,14 @@ export function ChatArea() {
       const text = stripThinkTags(currentLast.content);
       if (!text) return;
       currentTts.markAutoSpoken(completedMessageId);
-      void currentTts.speak(completedMessageId, text);
+      void currentTts.speak(
+        completedMessageId,
+        text,
+        voiceId || undefined,
+        voiceBackend || undefined,
+      );
     });
-  }, [activeId, messages, streamState.isStreaming, isCurrentChatStreaming, voiceOutputEnabled, voiceAutoplay]);
+  }, [activeId, messages, streamState.isStreaming, isCurrentChatStreaming, voiceOutputEnabled, voiceAutoplay, voiceId, voiceBackend]);
   const currentStreamContent = isCurrentChatStreaming ? streamState.content : '';
 
   // Check if any data sources are connected

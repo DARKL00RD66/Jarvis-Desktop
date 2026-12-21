@@ -470,6 +470,27 @@ export async function fetchTtsHealth(): Promise<TtsHealth> {
   return res.json();
 }
 
+export interface TtsVoices {
+  available: boolean;
+  backend?: string;
+  voice_id?: string;
+  voices: string[];
+  reason?: string;
+}
+
+export async function fetchTtsVoices(): Promise<TtsVoices> {
+  const res = await apiFetch(`/v1/speech/tts/voices`);
+  if (!res.ok) return { available: false, voices: [] };
+  const data = await res.json() as Partial<TtsVoices>;
+  return {
+    ...data,
+    available: data.available === true,
+    voices: Array.isArray(data.voices)
+      ? data.voices.filter((voice): voice is string => typeof voice === 'string' && voice.length > 0)
+      : [],
+  };
+}
+
 export async function fetchSpeechHealth(): Promise<SpeechHealth> {
   if (isTauri()) {
     try {
