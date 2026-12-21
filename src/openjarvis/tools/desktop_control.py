@@ -79,7 +79,8 @@ _STRING_LIMITS = {
     "source": 4096,
     "destination": 4096,
     "content": 1_048_576,
-    "text": 1000,\n    "value": 1000,
+    "text": 1000,
+    "value": 1000,
     "expected_name": 1024,
     "expected_automation_id": 1024,
 }
@@ -144,7 +145,11 @@ def _validate_parameters(
         if operation == "set_edit_value" and cleaned["expected_control_type"] != 50004:
             raise ValueError("Only a standard Edit control can receive a value.")
         if operation == "set_edit_value" and (
-            not cleaned["value"] or any(ord(char) < 32 or ord(char) == 127 for char in cleaned["value"])
+            not cleaned["value"]
+            or any(
+                ord(char) < 32 or ord(char) == 127
+                for char in cleaned["value"]
+            )
         ):
             raise ValueError("'value' must contain printable text.")
 
@@ -264,7 +269,9 @@ class DesktopActionTool(BaseTool):
                 "launches, creates, moves, "
                 "copies, writes or deletes pauses until the user "
                 "approves it in the Jarvis UI. "
-                "set_edit_value is limited to visible, enabled, non-password, writable standard Edit controls and requires approval. Use only one desktop_action tool call per model response. "
+                "set_edit_value is limited to visible, enabled, non-password, writable
+                standard Edit controls and requires approval. Use only one
+                desktop_action tool call per model response. "
                 "Wait for its returned result before requesting the next "
                 "operation. Inspect each result and revise the remaining plan "
                 "when needed. If an action fails, is declined or is cancelled, "
