@@ -1228,9 +1228,9 @@ async def tts_voices(request: Request):
 
     if not isinstance(voices, (list, tuple)):
         voices = []
-    voice_ids = list(dict.fromkeys(
-        item for item in voices if isinstance(item, str) and item
-    ))
+    voice_ids = list(
+        dict.fromkeys(item for item in voices if isinstance(item, str) and item)
+    )
     return {
         "available": True,
         "backend": getattr(backend, "backend_id", ""),
