@@ -20,11 +20,13 @@ interface TtsStore {
   errorId: string | null;
   /** null until the health probe has answered. */
   available: boolean | null;
+  /** Currently resolved TTS backend, as reported by the health endpoint. */
+  backend: string | null;
   /** Current playback volume, from 0 (muted) to 1 (full volume). */
   volume: number;
   /** Last message spoken by autoplay, so a re-render never repeats it. */
   autoSpokenId: string | null;
-  speak: (id: string, text: string) => Promise<void>;
+  speak: (id: string, text: string, voiceId?: string, voiceBackend?: string) => Promise<void>;
   pause: () => void;
   resume: () => Promise<void>;
   setVolume: (value: number) => void;
@@ -90,6 +92,7 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
   error: null,
   errorId: null,
   available: null,
+  backend: null,
   volume: 1,
   autoSpokenId: null,
 
@@ -97,11 +100,11 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
     if (healthProbe) return healthProbe;
     healthProbe = fetchTtsHealth()
       .then((health) => {
-        set({ available: health.available });
+        set({ available: health.available, backend: health.backend ?? null });
         if (!health.available) healthProbe = null;
       })
       .catch(() => {
-        set({ available: false });
+        set({ available: false, backend: null });
         healthProbe = null;
       });
     return healthProbe;
@@ -109,7 +112,7 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
 
   markAutoSpoken: (id: string) => set({ autoSpokenId: id }),
 
-  speak: async (id: string, text: string) => {
+  speak: async (id: string, text: string, voiceId?: string, voiceBackend?: string) => {
     const trimmed = toSpeakableText(text);
     if (!trimmed) return;
 
@@ -124,7 +127,15 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
     controller = ac;
 
     try {
-      const blob = await synthesizeSpeech(trimmed, { signal: ac.signal });
+      // Voice IDs are backend-specific. Ignore stale choices after a backend
+      // fallback instead of sending an incompatible identifier to synthesis.
+      const selectedVoiceId = voiceId && voiceBackend && voiceBackend === get().backend
+        ? voiceId
+        : undefined;
+      const blob = await synthesizeSpeech(trimmed, {
+        signal: ac.signal,
+        voiceId: selectedVoiceId,
+      });
       if (mine !== token) return;
 
       const url = URL.createObjectURL(blob);
@@ -209,6 +220,7 @@ export function __resetTtsForTests(): void {
     error: null,
     errorId: null,
     available: null,
+    backend: null,
     volume: 1,
     autoSpokenId: null,
   });
