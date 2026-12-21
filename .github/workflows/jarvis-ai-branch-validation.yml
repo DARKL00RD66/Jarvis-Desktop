@@ -62,6 +62,7 @@ jobs:
             src/openjarvis/agents/orchestrator.py \
             src/openjarvis/server/app.py \
             src/openjarvis/server/api_routes.py \
+            src/openjarvis/speech/kokoro_tts.py \
             src/openjarvis/server/desktop_action_bridge.py \
             src/openjarvis/server/routes.py \
             src/openjarvis/tools/_stubs.py \
@@ -69,11 +70,13 @@ jobs:
             tests/agents/test_orchestrator.py \
             tests/server/test_desktop_action_bridge.py \
             tests/server/test_speech_routes.py \
+            tests/speech/test_tts_backends.py \
             tests/tools/test_desktop_control.py
           uv run ruff format --check \
             src/openjarvis/agents/orchestrator.py \
             src/openjarvis/server/app.py \
             src/openjarvis/server/api_routes.py \
+            src/openjarvis/speech/kokoro_tts.py \
             src/openjarvis/server/desktop_action_bridge.py \
             src/openjarvis/server/routes.py \
             src/openjarvis/tools/_stubs.py \
@@ -81,6 +84,7 @@ jobs:
             tests/agents/test_orchestrator.py \
             tests/server/test_desktop_action_bridge.py \
             tests/server/test_speech_routes.py \
+            tests/speech/test_tts_backends.py \
             tests/tools/test_desktop_control.py
 
       - name: Test typed native desktop bridge
@@ -88,6 +92,7 @@ jobs:
           uv run pytest -q \
             tests/server/test_desktop_action_bridge.py \
             tests/server/test_speech_routes.py \
+            tests/speech/test_tts_backends.py \
             tests/tools/test_desktop_control.py \
             tests/agents/test_orchestrator.py
 

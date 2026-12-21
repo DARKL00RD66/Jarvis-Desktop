@@ -317,6 +317,10 @@ class KokoroTTSBackend(TTSBackend):
         # ask for and avoids voice IDs that have changed across Kokoro
         # releases.
         return [
+            # Brazilian Portuguese
+            "pf_dora",
+            "pm_alex",
+            "pm_santa",
             # American English
             "af_heart",
             "af_bella",

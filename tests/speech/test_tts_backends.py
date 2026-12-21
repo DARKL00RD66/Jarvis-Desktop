@@ -156,6 +156,7 @@ def test_kokoro_lang_for_voice_english_and_other_languages():
     assert KokoroTTSBackend._lang_for_voice("am_adam") == "a"
     assert KokoroTTSBackend._lang_for_voice("bf_emma") == "b"
     assert KokoroTTSBackend._lang_for_voice("jf_alpha") == "j"
+    assert KokoroTTSBackend._lang_for_voice("pm_alex") == "p"
     # Kokoro 0.9.x has no Korean KPipeline language code. Do not route a
     # catalog-style Korean voice ID to an unsupported ``lang_code='k'``.
     assert KokoroTTSBackend._lang_for_voice("kf_example") == "a"
@@ -171,13 +172,15 @@ def test_kokoro_lang_for_voice_unknown_falls_back_to_english():
     assert KokoroTTSBackend._lang_for_voice("xx_unknown") == "a"
 
 
-def test_kokoro_available_voices_includes_mandarin_and_english():
-    """Voice catalog must list at least one Mandarin voice and preserve
-    the original English voices for backward compatibility."""
+def test_kokoro_available_voices_includes_portuguese_mandarin_and_english():
+    """Voice catalog exposes Brazilian Portuguese and preserves existing voices."""
     from openjarvis.speech.kokoro_tts import KokoroTTSBackend
 
     voices = KokoroTTSBackend().available_voices()
-    # New Mandarin coverage (the focus of this change)
+    # Brazilian Portuguese coverage
+    for v in ("pf_dora", "pm_alex", "pm_santa"):
+        assert v in voices, f"Brazilian Portuguese voice {v} missing from catalog"
+    # Mandarin coverage
     for v in ("zf_xiaoxiao", "zf_xiaoyi", "zm_yunxi", "zm_yunjian"):
         assert v in voices, f"Mandarin voice {v} missing from catalog"
     # Backward compat — voices the previous implementation listed
