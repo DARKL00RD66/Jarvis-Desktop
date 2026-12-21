@@ -27,16 +27,15 @@ This is an implementation estimate, not a release-readiness claim.
 
 ## Latest validated milestone
 
-Commit `ceb997f4e1c510c6da372b1b360a54dc6e3fa980` passed GitHub Actions run `50697271509` on 2026-12-20:
-- Python lint and Ruff formatting passed; desktop bridge and orchestrator tests: **93 passed**.
+Commit `5ecb370484b07463d144b112d5a1cd98b7068264` passed GitHub Actions run `50705171958` on 2026-12-20:
+- Python lint and Ruff formatting passed; desktop bridge and orchestrator tests: **94 passed**.
 - Frontend unit tests, type-check and build passed.
 - Rust formatting and Windows desktop compilation passed.
-- Windows desktop Rust tests: **70 passed**, including pointer-boundary checks and per-tool loop guard behavior.
-- Platform-neutral Jarvis policy crate tests: **5 passed**.
-- The multi-application regression test completed a Notepad-to-Calculator workflow with two distinct window handles.
-- desktop_action now has a per-tool budget of 16; common tools retain the default budget of five. Identical-call detection respects its configured threshold, and repeated calls to one tool are not misclassified as ping-pong.
+- Windows desktop Rust tests and platform-neutral policy crate checks passed.
+- Multi-application workflow regression tests cover Notepad-to-Calculator sequencing with distinct window handles, using a fake desktop session.
+- Native desktop actions are limited to one per model response, and the orchestrator receives each result before planning the next operation.
 
-The multi-application workflow test uses a fake desktop session. The window-target validation and loop-guard behavior are covered by automated Rust/Python tests and CI compilation, not live interaction with the user's Windows 10 desktop. Real runtime testing remains roadmap stage 3.
+The multi-application workflow tests use a fake desktop session. The window-target validation and loop-guard behavior are covered by automated Rust/Python tests and CI compilation, not live interaction with the user's Windows 10 desktop. Real runtime testing remains roadmap stage 3.
 
 ## Working rule
 

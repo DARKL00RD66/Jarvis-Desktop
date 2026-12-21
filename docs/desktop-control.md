@@ -50,8 +50,9 @@ Keep a visible desktop-control status and immediate stop control. Never capture 
 - [x] Confirmed switching/restoring an existing visible desktop window through the native action queue.
 - [x] Confirmed application launching by PATH-resolved executable name or absolute local `.exe` path, without shell execution or caller-supplied arguments.
 - [x] Scoped file operations with bounded reads/listing, path validation, symlink checks, explicit approval for mutations, and no recursive directory operations.
-- [ ] Python ↔ React ↔ Rust typed request/response bridge — implementation and automated tests are being validated.
-- [ ] End-to-end multi-application task workflows.
+- [x] Python ↔ React ↔ Rust typed request/response bridge — automated cross-layer tests and Windows CI passed.
+- [x] Automated multi-application workflow regression coverage — fake desktop session; not a substitute for live Windows testing.
+- [ ] Broader end-to-end multi-application task workflows and task-level planning.
 - [ ] Windows 10 runtime validation.
 
 ## Platform constraints
