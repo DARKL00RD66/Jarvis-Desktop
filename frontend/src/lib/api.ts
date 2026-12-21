@@ -1539,6 +1539,17 @@ export async function invokeDesktopButton(windowHandle: number, elementIndex: nu
   await invoke('invoke_desktop_button', { windowHandle, elementIndex, expectedName: element.name, expectedAutomationId: element.automation_id, expectedControlType: element.control_type });
 }
 
+
+/** Set a confirmed value in a revalidated, editable standard UIA Edit control. */
+export async function setDesktopEditValue(windowHandle: number, elementIndex: number, element: DesktopElementInfo, value: string): Promise<void> {
+  if (!isTauri()) throw new Error('Desktop control is available in the desktop app only.');
+  if (!Number.isSafeInteger(windowHandle) || windowHandle <= 0 || !Number.isSafeInteger(elementIndex) || elementIndex < 0) throw new Error('Invalid desktop control target');
+  if (element.control_type !== 50004 || (!element.name && !element.automation_id) || !element.is_enabled || element.is_offscreen || element.is_password) throw new Error('Only visible, enabled, identified, standard editable fields can receive a value.');
+  if (!value || value.length > 1000 || /[\\u0000-\\u001f\\u007f]/.test(value)) throw new Error('Value must contain 1–1000 printable characters.');
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('set_desktop_edit_value', { windowHandle, elementIndex, expectedName: element.name, expectedAutomationId: element.automation_id, expectedControlType: element.control_type, value });
+}
+
 /** Type text only while the explicitly selected window remains foreground. */
 export async function desktopTypeText(
   windowHandle: number,

@@ -61,7 +61,7 @@ _ACTION_RULES: dict[str, tuple[set[str], set[str], bool]] = {
         },
         True,
     ),
-    "type_text": ({"window_handle", "text"}, {"window_handle", "text"}, True),
+    "set_edit_value": (\n        {"window_handle", "element_index", "expected_name", "expected_automation_id", "expected_control_type", "value"},\n        {"window_handle", "element_index", "expected_name", "expected_automation_id", "expected_control_type", "value"},\n        True,\n    ),\n    "type_text": ({"window_handle", "text"}, {"window_handle", "text"}, True),
     "move_pointer": ({"window_handle", "x", "y"}, {"window_handle", "x", "y"}, True),
     "click_pointer": ({"window_handle", "x", "y"}, {"window_handle", "x", "y"}, True),
 }
@@ -79,7 +79,7 @@ _STRING_LIMITS = {
     "source": 4096,
     "destination": 4096,
     "content": 1_048_576,
-    "text": 1000,
+    "text": 1000,\n    "value": 1000,
     "expected_name": 1024,
     "expected_automation_id": 1024,
 }
@@ -136,11 +136,17 @@ def _validate_parameters(
             ):
                 raise ValueError("'text' cannot contain control characters.")
 
-    if operation in {"focus_element", "invoke_button"}:
+    if operation in {"focus_element", "invoke_button", "set_edit_value"}:
         if not cleaned["expected_name"] and not cleaned["expected_automation_id"]:
             raise ValueError("A control name or automation ID is required.")
         if operation == "invoke_button" and cleaned["expected_control_type"] != 50000:
             raise ValueError("Only a standard Button control can be invoked.")
+        if operation == "set_edit_value" and cleaned["expected_control_type"] != 50004:
+            raise ValueError("Only a standard Edit control can receive a value.")
+        if operation == "set_edit_value" and (
+            not cleaned["value"] or any(ord(char) < 32 or ord(char) == 127 for char in cleaned["value"])
+        ):
+            raise ValueError("'value' must contain printable text.")
 
     if operation == "write_text_file":
         overwrite = cleaned.get("overwrite", False)
@@ -194,6 +200,10 @@ def _action_summary(operation: str, parameters: dict[str, Any]) -> str:
         ),
         "invoke_button": lambda: (
             f"Activate button '{control_name}' in window {parameters['window_handle']}"
+        ),
+        "set_edit_value": lambda: (
+            f"Set field '{control_name}' in window {parameters['window_handle']}: "
+            f"{parameters['value'][:140]!r}"
         ),
         "type_text": lambda: (
             f"Type text into selected window {parameters['window_handle']}: "
@@ -254,7 +264,7 @@ class DesktopActionTool(BaseTool):
                 "launches, creates, moves, "
                 "copies, writes or deletes pauses until the user "
                 "approves it in the Jarvis UI. "
-                "Use only one desktop_action tool call per model response. "
+                "set_edit_value is limited to visible, enabled, non-password, writable standard Edit controls and requires approval. Use only one desktop_action tool call per model response. "
                 "Wait for its returned result before requesting the next "
                 "operation. Inspect each result and revise the remaining plan "
                 "when needed. If an action fails, is declined or is cancelled, "

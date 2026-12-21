@@ -139,6 +139,19 @@ async function executeNativeAction(
         expectedControlType: asInteger(parameters, 'expected_control_type'),
       });
     }
+
+    case 'set_edit_value': {
+      if (!isTauri()) throw new Error('Desktop control is available only in the desktop app.');
+      const { invoke } = await import('@tauri-apps/api/core');
+      return invoke('set_desktop_edit_value', {
+        windowHandle: asInteger(parameters, 'window_handle'),
+        elementIndex: asInteger(parameters, 'element_index'),
+        expectedName: asString(parameters, 'expected_name'),
+        expectedAutomationId: asString(parameters, 'expected_automation_id'),
+        expectedControlType: asInteger(parameters, 'expected_control_type'),
+        value: asString(parameters, 'value'),
+      });
+    }
     case 'type_text':
       return desktopTypeText(
         asInteger(parameters, 'window_handle'),

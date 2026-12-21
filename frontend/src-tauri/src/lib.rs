@@ -4412,6 +4412,26 @@ fn invoke_desktop_button(
     Err("Desktop control is available on Windows only.".into())
 }
 
+
+#[cfg(target_os = "windows")]
+#[tauri::command]
+async fn set_desktop_edit_value(app: tauri::AppHandle, window_handle: isize, element_index: usize, expected_name: String, expected_automation_id: String, expected_control_type: i32, value: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let action = desktop_control::begin_action("Setting desktop text field value")?;
+        let _ = emit_desktop_control_status(&app);
+        let result = desktop_automation::set_edit_value(window_handle, element_index, &expected_name, &expected_automation_id, expected_control_type, &value, &action);
+        drop(action);
+        let _ = emit_desktop_control_status(&app);
+        result
+    }).await.map_err(|error| format!("Desktop action worker failed: {error}"))?
+}
+
+#[cfg(not(target_os = "windows"))]
+#[tauri::command]
+fn set_desktop_edit_value(_app: tauri::AppHandle, _window_handle: isize, _element_index: usize, _expected_name: String, _expected_automation_id: String, _expected_control_type: i32, _value: String) -> Result<(), String> {
+    Err("Desktop control is available on Windows only.".into())
+}
+
 #[cfg(target_os = "windows")]
 #[tauri::command]
 async fn desktop_type_text(
@@ -5015,6 +5035,7 @@ pub fn run() {
             inspect_desktop_window,
             focus_desktop_element,
             invoke_desktop_button,
+            set_desktop_edit_value,
             desktop_type_text,
             desktop_move_pointer,
             desktop_click_pointer,

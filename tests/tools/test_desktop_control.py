@@ -226,3 +226,33 @@ def test_copy_summary_warns_that_existing_destination_is_replaced():
         },
     )
     assert "replace the destination if it already exists" in summary
+
+
+def test_set_edit_value_requires_confirmation_and_standard_edit_target():
+    base = {
+        "window_handle": 314,
+        "element_index": 2,
+        "expected_name": "Search",
+        "expected_automation_id": "searchBox",
+        "expected_control_type": 50004,
+        "value": "Jarvis",
+    }
+    cleaned, confirmation = _validate_parameters("set_edit_value", base)
+    assert cleaned == base
+    assert confirmation is True
+    assert "Set field" in _action_summary("set_edit_value", base)
+
+    invalid_values = (
+        {**base, "expected_control_type": 50000},
+        {**base, "value": ""},
+        {**base, "value": "bad\\nvalue"},
+        {**base, "value": "x" * 1001},
+        {**base, "expected_name": "", "expected_automation_id": ""},
+    )
+    for invalid in invalid_values:
+        try:
+            _validate_parameters("set_edit_value", invalid)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("invalid edit-value target or value must be rejected")

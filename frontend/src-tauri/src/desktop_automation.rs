@@ -13,7 +13,7 @@ use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
 };
 use windows::Win32::UI::Accessibility::{
-    CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern,
+    CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern, IUIAutomationValuePattern,
     TreeScope_Children, UIA_PATTERN_ID,
 };
 
@@ -21,6 +21,8 @@ const MAX_ELEMENTS: usize = 160;
 const MAX_DEPTH: u8 = 4;
 const UIA_INVOKE_PATTERN_ID: UIA_PATTERN_ID = UIA_PATTERN_ID(10000);
 const UIA_BUTTON_CONTROL_TYPE_ID: i32 = 50000;
+const UIA_EDIT_CONTROL_TYPE_ID: i32 = 50004;
+const UIA_VALUE_PATTERN_ID: UIA_PATTERN_ID = UIA_PATTERN_ID(10002);
 
 #[derive(Debug, Clone, Serialize)]
 pub struct DesktopElement {
@@ -306,4 +308,49 @@ pub fn inspect_window(window_handle: isize) -> Result<Vec<DesktopElement>, Strin
     }
 
     Ok(elements)
+}
+
+
+/// Set a confirmed value in a revalidated, standard editable UIA Edit control.
+pub fn set_edit_value(window_handle: isize, element_index: usize, expected_name: &str, expected_automation_id: &str, expected_control_type: i32, value: &str, action: &desktop_control::ActionLease) -> Result<(), String> {
+    action.ensure_active()?;
+    if window_handle <= 0 { return Err("A valid desktop window handle is required".into()); }
+    if expected_name.is_empty() && expected_automation_id.is_empty() { return Err("The target must have a name or AutomationId".into()); }
+    if expected_control_type != UIA_EDIT_CONTROL_TYPE_ID { return Err("Only standard Edit controls can receive a value in this step.".into()); }
+    if value.is_empty() || value.chars().count() > 1000 || value.chars().any(char::is_control) { return Err("The value must contain 1–1000 printable characters.".into()); }
+    if element_index >= MAX_ELEMENTS { return Err("The selected element is outside the inspection limit".into()); }
+    let initialization = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+    initialization.ok().map_err(|error| format!("Could not initialize UI Automation: {error}"))?;
+    let _apartment = ComApartment;
+    let automation: IUIAutomation = unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER) }.map_err(|error| format!("Could not create UI Automation client: {error}"))?;
+    let hwnd = HWND(window_handle as *mut c_void);
+    let root = unsafe { automation.ElementFromHandle(hwnd) }.map_err(|error| format!("The selected window is no longer available: {error}"))?;
+    let condition = unsafe { automation.CreateTrueCondition() }.map_err(|error| format!("Could not create UI Automation condition: {error}"))?;
+    let mut pending = VecDeque::from([(root, 0u8)]);
+    let mut current_index = 0usize;
+    while let Some((parent, depth)) = pending.pop_front() {
+        if depth >= MAX_DEPTH { continue; }
+        let children = match unsafe { parent.FindAll(TreeScope_Children, &condition) } { Ok(children) => children, Err(_) => continue };
+        let length = unsafe { children.Length() }.unwrap_or_default().max(0) as usize;
+        for child_index in 0..length {
+            if current_index >= MAX_ELEMENTS { return Err("The target is no longer within the inspection limit".into()); }
+            let child = match unsafe { children.GetElement(child_index as i32) } { Ok(child) => child, Err(_) => { current_index += 1; continue; } };
+            if current_index == element_index {
+                let current = describe_element(&child, depth + 1);
+                if current.name != expected_name || current.automation_id != expected_automation_id || current.control_type != expected_control_type { return Err("The window changed since inspection. Refresh the controls and try again.".into()); }
+                if !current.is_enabled || current.is_offscreen || current.is_password { return Err("This control is disabled, offscreen, or protected and cannot be changed.".into()); }
+                let pattern = unsafe { child.GetCurrentPattern(UIA_VALUE_PATTERN_ID) }.map_err(|error| format!("This field does not expose the Value pattern: {error}"))?;
+                let value_pattern: IUIAutomationValuePattern = pattern.cast().map_err(|error| format!("Could not access the field value pattern: {error}"))?;
+                let read_only = unsafe { value_pattern.CurrentIsReadOnly() }.map_err(|error| format!("Could not check whether the field is read-only: {error}"))?;
+                if read_only.as_bool() { return Err("This field is read-only and cannot be changed.".into()); }
+                action.ensure_active()?;
+                let new_value = BSTR::from(value);
+                unsafe { value_pattern.SetValue(&new_value) }.map_err(|error| format!("Windows could not set this field value: {error}"))?;
+                return Ok(());
+            }
+            current_index += 1;
+            pending.push_back((child, depth + 1));
+        }
+    }
+    Err("The selected control could not be found. Refresh the inspection and try again.".into())
 }
