@@ -165,10 +165,7 @@ def _validate_parameters(
             raise ValueError("Only a standard Edit control can receive a value.")
         if operation == "set_edit_value" and (
             not cleaned["value"]
-            or any(
-                ord(char) < 32 or ord(char) == 127
-                for char in cleaned["value"]
-            )
+            or any(ord(char) < 32 or ord(char) == 127 for char in cleaned["value"])
         ):
             raise ValueError("'value' must contain printable text.")
 
