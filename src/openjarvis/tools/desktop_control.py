@@ -269,9 +269,9 @@ class DesktopActionTool(BaseTool):
                 "launches, creates, moves, "
                 "copies, writes or deletes pauses until the user "
                 "approves it in the Jarvis UI. "
-                "set_edit_value is limited to visible, enabled, non-password, writable
-                standard Edit controls and requires approval. Use only one
-                desktop_action tool call per model response. "
+                "set_edit_value is limited to visible, enabled, non-password, "
+                "writable standard Edit controls and requires approval. Use only "
+                "one desktop_action tool call per model response. "
                 "Wait for its returned result before requesting the next "
                 "operation. Inspect each result and revise the remaining plan "
                 "when needed. If an action fails, is declined or is cancelled, "

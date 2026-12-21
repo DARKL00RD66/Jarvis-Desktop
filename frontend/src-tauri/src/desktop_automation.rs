@@ -13,8 +13,8 @@ use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
 };
 use windows::Win32::UI::Accessibility::{
-    CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern, IUIAutomationValuePattern,
-    TreeScope_Children, UIA_PATTERN_ID,
+    CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern,
+    IUIAutomationValuePattern, TreeScope_Children, UIA_PATTERN_ID,
 };
 
 const MAX_ELEMENTS: usize = 160;
@@ -331,10 +331,7 @@ pub fn set_edit_value(
     if expected_control_type != UIA_EDIT_CONTROL_TYPE_ID {
         return Err("Only standard Edit controls can receive a value in this step.".into());
     }
-    if value.is_empty()
-        || value.chars().count() > 1000
-        || value.chars().any(char::is_control)
-    {
+    if value.is_empty() || value.chars().count() > 1000 || value.chars().any(char::is_control) {
         return Err("The value must contain 1–1000 printable characters.".into());
     }
     if element_index >= MAX_ELEMENTS {
@@ -392,13 +389,13 @@ pub fn set_edit_value(
                             .into(),
                     );
                 }
-                let pattern = unsafe { child.GetCurrentPattern(UIA_VALUE_PATTERN_ID) }
-                    .map_err(|error| {
+                let pattern =
+                    unsafe { child.GetCurrentPattern(UIA_VALUE_PATTERN_ID) }.map_err(|error| {
                         format!("This field does not expose the Value pattern: {error}")
                     })?;
-                let value_pattern: IUIAutomationValuePattern = pattern
-                    .cast()
-                    .map_err(|error| format!("Could not access the field value pattern: {error}"))?;
+                let value_pattern: IUIAutomationValuePattern = pattern.cast().map_err(|error| {
+                    format!("Could not access the field value pattern: {error}")
+                })?;
                 let read_only = unsafe { value_pattern.CurrentIsReadOnly() }.map_err(|error| {
                     format!("Could not check whether the field is read-only: {error}")
                 })?;

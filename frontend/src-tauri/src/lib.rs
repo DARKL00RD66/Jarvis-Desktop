@@ -4412,7 +4412,6 @@ fn invoke_desktop_button(
     Err("Desktop control is available on Windows only.".into())
 }
 
-
 #[cfg(target_os = "windows")]
 #[tauri::command]
 async fn set_desktop_edit_value(
