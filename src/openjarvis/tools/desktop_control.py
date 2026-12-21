@@ -166,7 +166,7 @@ def _validate_parameters(
         if operation == "set_edit_value" and (
             not cleaned["value"]
             or any(ord(char) < 32 or ord(char) == 127 for char in cleaned["value"])
-            or any(marker in cleaned["value"] for marker in ("\\n", "\\r", "\\t"))
+            or any(marker in cleaned["value"] for marker in ("\\\\n", "\\\\r", "\\\\t"))
         ):
             raise ValueError("'value' must contain printable text.")
 
