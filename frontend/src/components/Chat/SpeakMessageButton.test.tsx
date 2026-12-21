@@ -48,6 +48,7 @@ describe('read-aloud feedback', () => {
       stop: vi.fn(),
       isLoading: false,
       isSpeaking: false,
+      isPaused: false,
     });
 
     const failed = renderToStaticMarkup(
