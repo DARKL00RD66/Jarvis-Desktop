@@ -108,6 +108,7 @@ interface Settings {
   speechEnabled: boolean;
   voiceOutputEnabled: boolean;
   voiceAutoplay: boolean;
+  voiceVolume: number;
   // IANA time zone for dates in answers; '' = this device's zone.
   timeZone: string;
 }
@@ -125,12 +126,20 @@ function loadSettings(): Settings {
     speechEnabled: false,
     voiceOutputEnabled: false,
     voiceAutoplay: false,
+    voiceVolume: 1,
     timeZone: '',
   };
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return defaults;
-    return { ...defaults, ...JSON.parse(raw) };
+    const parsedValue: unknown = JSON.parse(raw);
+    const parsed = parsedValue && typeof parsedValue === 'object'
+      ? parsedValue as Partial<Settings>
+      : {};
+    const voiceVolume = typeof parsed.voiceVolume === 'number' && Number.isFinite(parsed.voiceVolume)
+      ? Math.min(1, Math.max(0, parsed.voiceVolume))
+      : defaults.voiceVolume;
+    return { ...defaults, ...parsed, voiceVolume };
   } catch {
     return defaults;
   }

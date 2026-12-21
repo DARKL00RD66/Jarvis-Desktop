@@ -11,6 +11,30 @@ import { useTts } from '../../hooks/useTts';
 import { SpeakMessageButton } from './SpeakMessageButton';
 
 describe('read-aloud feedback', () => {
+  it('shows pause and stop controls while this message is playing', () => {
+    vi.mocked(useTts).mockReturnValue({
+      available: true,
+      state: 'speaking',
+      speakingId: 'active-message',
+      error: null,
+      errorId: null,
+      speak: vi.fn(async () => {}),
+      pause: vi.fn(),
+      resume: vi.fn(async () => {}),
+      stop: vi.fn(),
+      isLoading: false,
+      isSpeaking: true,
+      isPaused: false,
+    });
+
+    const markup = renderToStaticMarkup(
+      <SpeakMessageButton messageId="active-message" content="Hello" />,
+    );
+
+    expect(markup).toContain('Pause reading message');
+    expect(markup).toContain('Stop reading message');
+  });
+
   it('shows a playback error beside the message that failed', () => {
     vi.mocked(useTts).mockReturnValue({
       available: true,
@@ -19,6 +43,8 @@ describe('read-aloud feedback', () => {
       error: 'Playback failed',
       errorId: 'failed-message',
       speak: vi.fn(async () => {}),
+      pause: vi.fn(),
+      resume: vi.fn(async () => {}),
       stop: vi.fn(),
       isLoading: false,
       isSpeaking: false,

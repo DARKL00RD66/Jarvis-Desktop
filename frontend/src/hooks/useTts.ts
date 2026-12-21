@@ -17,6 +17,8 @@ export function useTts() {
   const errorId = useTtsStore((s) => s.errorId);
   const available = useTtsStore((s) => s.available);
   const speak = useTtsStore((s) => s.speak);
+  const pause = useTtsStore((s) => s.pause);
+  const resume = useTtsStore((s) => s.resume);
   const stop = useTtsStore((s) => s.stop);
   const ensureHealth = useTtsStore((s) => s.ensureHealth);
 
@@ -31,8 +33,11 @@ export function useTts() {
     errorId,
     available: available === true,
     speak,
+    pause,
+    resume,
     stop,
     isLoading: state === 'loading',
     isSpeaking: state === 'speaking',
+    isPaused: state === 'paused',
   };
 }

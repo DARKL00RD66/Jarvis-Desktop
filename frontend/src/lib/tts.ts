@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { synthesizeSpeech, fetchTtsHealth } from './api';
 import { toSpeakableText } from './message-text';
 
-export type TtsState = 'idle' | 'loading' | 'speaking';
+export type TtsState = 'idle' | 'loading' | 'speaking' | 'paused';
 
 /**
  * Voice output is a single shared resource: one utterance at a time, for the
@@ -20,9 +20,14 @@ interface TtsStore {
   errorId: string | null;
   /** null until the health probe has answered. */
   available: boolean | null;
+  /** Current playback volume, from 0 (muted) to 1 (full volume). */
+  volume: number;
   /** Last message spoken by autoplay, so a re-render never repeats it. */
   autoSpokenId: string | null;
   speak: (id: string, text: string) => Promise<void>;
+  pause: () => void;
+  resume: () => Promise<void>;
+  setVolume: (value: number) => void;
   stop: () => void;
   ensureHealth: () => Promise<void>;
   markAutoSpoken: (id: string) => void;
@@ -74,12 +79,18 @@ function teardown(): void {
   }
 }
 
+function clampVolume(value: number): number {
+  if (!Number.isFinite(value)) return 1;
+  return Math.min(1, Math.max(0, value));
+}
+
 export const useTtsStore = create<TtsStore>((set, get) => ({
   state: 'idle',
   speakingId: null,
   error: null,
   errorId: null,
   available: null,
+  volume: 1,
   autoSpokenId: null,
 
   ensureHealth: () => {
@@ -119,6 +130,7 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
       const url = URL.createObjectURL(blob);
       objectUrl = url;
       const el = new Audio(url);
+      el.volume = get().volume;
       audio = el;
 
       el.onended = () => {
@@ -147,6 +159,38 @@ export const useTtsStore = create<TtsStore>((set, get) => ({
     }
   },
 
+  pause: () => {
+    if (get().state !== 'speaking' || !audio) return;
+    audio.pause();
+    set({ state: 'paused' });
+  },
+
+  resume: async () => {
+    const el = audio;
+    const id = get().speakingId;
+    if (get().state !== 'paused' || !el || !id) return;
+    const mine = token;
+    try {
+      await el.play();
+      if (mine === token && audio === el) set({ state: 'speaking', speakingId: id });
+    } catch (err) {
+      if (mine !== token || audio !== el) return;
+      teardown();
+      set({
+        state: 'idle',
+        speakingId: null,
+        error: err instanceof Error ? err.message : 'Playback failed',
+        errorId: id,
+      });
+    }
+  },
+
+  setVolume: (value: number) => {
+    const volume = clampVolume(value);
+    if (audio) audio.volume = volume;
+    set({ volume });
+  },
+
   stop: () => {
     token += 1;
     teardown();
@@ -165,6 +209,7 @@ export function __resetTtsForTests(): void {
     error: null,
     errorId: null,
     available: null,
+    volume: 1,
     autoSpokenId: null,
   });
 }

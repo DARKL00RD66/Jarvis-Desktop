@@ -19,6 +19,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useAppStore, type ThemeMode } from '../lib/store';
+import { useTtsStore } from '../lib/tts';
 import { deviceTimeZone, listTimeZones, resolveTimeZone, utcOffsetLabel } from '../lib/timezone';
 import {
   checkHealth,
@@ -1642,6 +1643,31 @@ export function SettingsPage() {
                   }}
                 />
               </button>
+            </SettingRow>
+            <SettingRow
+              label="Voice volume"
+              description="Playback level for spoken replies"
+            >
+              <div className="flex items-center gap-3 w-56">
+                <input
+                  type="range"
+                  aria-label="Voice volume"
+                  min="0"
+                  max="100"
+                  step="5"
+                  value={Math.round(settings.voiceVolume * 100)}
+                  onChange={(e) => {
+                    const volume = Number(e.target.value) / 100;
+                    updateSettings({ voiceVolume: volume });
+                    useTtsStore.getState().setVolume(volume);
+                    showSaved();
+                  }}
+                  className="flex-1 cursor-pointer accent-[var(--color-accent)]"
+                />
+                <span className="w-10 text-right text-xs tabular-nums" style={{ color: 'var(--color-text-secondary)' }}>
+                  {Math.round(settings.voiceVolume * 100)}%
+                </span>
+              </div>
             </SettingRow>
             <SettingRow label="Voice" description="Backend and voice used for spoken replies">
               <div className="flex items-center gap-2">

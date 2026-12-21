@@ -34,6 +34,11 @@ export function ChatArea() {
   // autoSpokenId fences the message so re-renders cannot repeat it.
   const voiceOutputEnabled = useAppStore((s) => s.settings.voiceOutputEnabled);
   const voiceAutoplay = useAppStore((s) => s.settings.voiceAutoplay);
+  const voiceVolume = useAppStore((s) => s.settings.voiceVolume);
+
+  useEffect(() => {
+    useTtsStore.getState().setVolume(voiceVolume);
+  }, [voiceVolume]);
   // Probe the backend as soon as voice output is switched on. Without this the
   // first reply could never autoplay: `available` is only set by ensureHealth,
   // which until now ran solely from the per-message read-aloud button -- and

@@ -18,6 +18,7 @@ class FakeAudio {
   onerror: (() => void) | null = null;
   src: string;
   paused = false;
+  volume = 1;
   playCalls = 0;
 
   constructor(src: string) {
@@ -27,6 +28,7 @@ class FakeAudio {
 
   play(): Promise<void> {
     this.playCalls += 1;
+    this.paused = false;
     return Promise.resolve();
   }
 
@@ -134,6 +136,43 @@ describe('shared voice output', () => {
     expect(revoked).toEqual(created);
     expect(useTtsStore.getState().state).toBe('idle');
     expect(useTtsStore.getState().speakingId).toBeNull();
+  });
+
+  it('pauses and resumes the active utterance without discarding it', async () => {
+    synth.mockResolvedValue(new Blob(['wav']));
+
+    await useTtsStore.getState().speak('m1', 'Hallo');
+    const el = FakeAudio.instances[0];
+
+    useTtsStore.getState().pause();
+    expect(el.paused).toBe(true);
+    expect(useTtsStore.getState().state).toBe('paused');
+    expect(useTtsStore.getState().speakingId).toBe('m1');
+
+    await useTtsStore.getState().resume();
+    expect(el.paused).toBe(false);
+    expect(el.playCalls).toBe(2);
+    expect(useTtsStore.getState().state).toBe('speaking');
+    expect(useTtsStore.getState().speakingId).toBe('m1');
+  });
+
+  it('updates the active audio volume and uses it for the next utterance', async () => {
+    synth.mockResolvedValue(new Blob(['wav']));
+
+    await useTtsStore.getState().speak('m1', 'Hallo');
+    useTtsStore.getState().setVolume(0.35);
+    expect(FakeAudio.instances[0].volume).toBe(0.35);
+
+    useTtsStore.getState().stop();
+    await useTtsStore.getState().speak('m2', 'Hello');
+    expect(FakeAudio.instances[1].volume).toBe(0.35);
+  });
+
+  it('clamps playback volume to the supported range', () => {
+    useTtsStore.getState().setVolume(2);
+    expect(useTtsStore.getState().volume).toBe(1);
+    useTtsStore.getState().setVolume(-1);
+    expect(useTtsStore.getState().volume).toBe(0);
   });
 
   it('finishing playback leaves no error behind', async () => {
