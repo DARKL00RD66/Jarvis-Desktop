@@ -676,6 +676,9 @@ export function SettingsPage() {
   const [speechBackendAvailable, setSpeechBackendAvailable] = useState<boolean | null>(null);
   const [ttsBackend, setTtsBackend] = useState<{ available: boolean; backend?: string; voice_id?: string } | null>(null);
   const [ttsVoices, setTtsVoices] = useState<{ available: boolean; backend?: string; voice_id?: string; voices: string[] } | null>(null);
+  const ttsPlaybackState = useTtsStore((state) => state.state);
+  const ttsSpeakingId = useTtsStore((state) => state.speakingId);
+
   const [saved, setSaved] = useState(false);
 
   const [autoUpdateEnabled, setAutoUpdateEnabled] = useState(() => !isAutoUpdateDisabled());
@@ -1678,41 +1681,70 @@ export function SettingsPage() {
               label="Voice selection"
               description="Choose from voices supported by the active text-to-speech backend"
             >
-              <select
-                aria-label="Speech voice"
-                value={
-                  settings.voiceId && settings.voiceBackend === ttsVoices?.backend
-                    ? settings.voiceId
-                    : ''
-                }
-                disabled={!ttsVoices?.available || (ttsVoices?.voices.length ?? 0) === 0}
-                onChange={(e) => {
-                  const voiceId = e.target.value;
-                  updateSettings({
-                    voiceId,
-                    voiceBackend: voiceId ? (ttsVoices?.backend ?? '') : '',
-                  });
-                  showSaved();
-                }}
-                className="text-sm px-3 py-1.5 rounded-lg outline-none max-w-56 disabled:opacity-50"
-                style={{
-                  background: 'var(--color-bg-secondary)',
-                  color: 'var(--color-text)',
-                  border: '1px solid var(--color-border)',
-                }}
-              >
-                <option value="">
-                  Use backend default{ttsVoices?.voice_id ? ` (${ttsVoices.voice_id})` : ''}
-                </option>
-                {settings.voiceId
-                  && settings.voiceBackend === ttsVoices?.backend
-                  && !ttsVoices.voices.includes(settings.voiceId) && (
-                    <option value={settings.voiceId}>{settings.voiceId} (saved)</option>
-                  )}
-                {ttsVoices?.voices.map((voiceId) => (
-                  <option key={voiceId} value={voiceId}>{voiceId}</option>
-                ))}
-              </select>
+              <div className="flex items-center gap-2">
+                <select
+                  aria-label="Speech voice"
+                  value={
+                    settings.voiceId && settings.voiceBackend === ttsVoices?.backend
+                      ? settings.voiceId
+                      : ''
+                  }
+                  disabled={!ttsVoices?.available || (ttsVoices?.voices.length ?? 0) === 0}
+                  onChange={(e) => {
+                    const voiceId = e.target.value;
+                    updateSettings({
+                      voiceId,
+                      voiceBackend: voiceId ? (ttsVoices?.backend ?? '') : '',
+                    });
+                    showSaved();
+                  }}
+                  className="text-sm px-3 py-1.5 rounded-lg outline-none max-w-56 disabled:opacity-50"
+                  style={{
+                    background: 'var(--color-bg-secondary)',
+                    color: 'var(--color-text)',
+                    border: '1px solid var(--color-border)',
+                  }}
+                >
+                  <option value="">
+                    Use backend default{ttsVoices?.voice_id ? ` (${ttsVoices.voice_id})` : ''}
+                  </option>
+                  {settings.voiceId
+                    && settings.voiceBackend === ttsVoices?.backend
+                    && !ttsVoices.voices.includes(settings.voiceId) && (
+                      <option value={settings.voiceId}>{settings.voiceId} (saved)</option>
+                    )}
+                  {ttsVoices?.voices.map((voiceId) => (
+                    <option key={voiceId} value={voiceId}>{voiceId}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={!ttsVoices?.available || !ttsBackend?.available}
+                  onClick={() => {
+                    const playback = useTtsStore.getState();
+                    if (playback.speakingId === 'settings-voice-preview') {
+                      playback.stop();
+                      return;
+                    }
+                    const voiceId = settings.voiceId && settings.voiceBackend === ttsVoices?.backend
+                      ? settings.voiceId
+                      : undefined;
+                    const sample = voiceId?.startsWith('p')
+                      ? 'Olá. Como posso ajudar?'
+                      : 'Good evening. How may I assist you?';
+                    void playback.ensureHealth().then(() => playback.speak(
+                      'settings-voice-preview',
+                      sample,
+                      voiceId,
+                      voiceId ? ttsVoices?.backend : undefined,
+                    ));
+                  }}
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium disabled:opacity-40"
+                  style={{ background: 'var(--color-bg-tertiary)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}
+                >
+                  {ttsSpeakingId === 'settings-voice-preview' && ttsPlaybackState !== 'idle' ? 'Stop preview' : 'Preview voice'}
+                </button>
+              </div>
             </SettingRow>
             <SettingRow label="Voice" description="Backend and voice used for spoken replies">
               <div className="flex items-center gap-2">
