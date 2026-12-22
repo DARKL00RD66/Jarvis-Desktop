@@ -149,18 +149,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn stop_invalidates_running_lease_and_rejects_new_work() {
+    fn stop_invalidates_running_lease_and_cancels_queued_work() {
+        use std::thread;
+        use std::time::{Duration, Instant};
+
         let _ = stop();
         assert!(!status().active);
         assert!(start().active);
 
-        let lease = begin_action("test action").expect("session should be armed");
+        let lease = begin_action("running action").expect("session should be armed");
         assert!(lease.ensure_active().is_ok());
+
+        let queued = thread::spawn(|| begin_action("queued action").map(|_| ()));
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while status().queued_actions != 1 && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(status().queued_actions, 1, "second action should be waiting");
+
         assert!(!stop().active);
         assert!(lease.ensure_active().is_err());
+        assert!(queued.join().expect("queued worker should finish").is_err());
 
         drop(lease);
         assert!(!status().action_running);
+        assert_eq!(status().queued_actions, 0);
         assert!(begin_action("must not run").is_err());
     }
 }
