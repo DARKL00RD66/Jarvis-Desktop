@@ -256,3 +256,65 @@ def test_set_edit_value_requires_confirmation_and_standard_edit_target():
             pass
         else:
             raise AssertionError("invalid edit-value target or value must be rejected")
+
+
+def test_every_desktop_mutation_requires_explicit_user_confirmation():
+    confirmed_operations = {
+        "inspect_window": {"window_handle": 1},
+        "activate_window": {"window_handle": 1},
+        "launch_application": {"identifier": "notepad"},
+        "read_text_file": {"path": "C:\\\\Temp\\\\note.txt"},
+        "create_directory": {"path": "C:\\\\Temp\\\\new-folder"},
+        "write_text_file": {"path": "C:\\\\Temp\\\\note.txt", "content": "hello"},
+        "copy_file": {
+            "source": "C:\\\\Temp\\\\source.txt",
+            "destination": "C:\\\\Temp\\\\copy.txt",
+        },
+        "move_file": {
+            "source": "C:\\\\Temp\\\\source.txt",
+            "destination": "C:\\\\Temp\\\\moved.txt",
+        },
+        "delete_file": {"path": "C:\\\\Temp\\\\note.txt"},
+        "delete_empty_directory": {"path": "C:\\\\Temp\\\\empty"},
+        "focus_element": {
+            "window_handle": 1,
+            "element_index": 0,
+            "expected_name": "Search",
+            "expected_automation_id": "",
+            "expected_control_type": 50004,
+        },
+        "invoke_button": {
+            "window_handle": 1,
+            "element_index": 0,
+            "expected_name": "Save",
+            "expected_automation_id": "",
+            "expected_control_type": 50000,
+        },
+        "set_edit_value": {
+            "window_handle": 1,
+            "element_index": 0,
+            "expected_name": "Search",
+            "expected_automation_id": "",
+            "expected_control_type": 50004,
+            "value": "Jarvis",
+        },
+        "type_text": {"window_handle": 1, "text": "Jarvis"},
+        "move_pointer": {"window_handle": 1, "x": 10, "y": 10},
+        "click_pointer": {"window_handle": 1, "x": 10, "y": 10},
+    }
+
+    for operation, parameters in confirmed_operations.items():
+        _, requires_confirmation = _validate_parameters(operation, parameters)
+        assert requires_confirmation is True, (
+            f"{operation} must require explicit user confirmation"
+        )
+
+    for operation, parameters in (
+        ("list_windows", {}),
+        ("foreground_window", {}),
+        ("list_directory", {"path": "C:\\\\Temp"}),
+    ):
+        _, requires_confirmation = _validate_parameters(operation, parameters)
+        assert requires_confirmation is False, (
+            f"{operation} should remain a non-mutating inventory operation"
+        )
