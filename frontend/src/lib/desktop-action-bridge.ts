@@ -235,7 +235,18 @@ export async function handleDesktopActionRequest(
     return { approved: false, success: false, error: 'Chat was cancelled.' };
   }
 
-  let approved = !request.requires_confirmation;
+  // Enforce confirmation in the desktop client as well as the Python
+  // policy layer. A malformed or stale server request must not downgrade a
+  // sensitive native action to an unconfirmed operation.
+  const confirmationRequiredActions = new Set([
+    'inspect_window', 'activate_window', 'launch_application', 'read_text_file',
+    'create_directory', 'write_text_file', 'copy_file', 'move_file',
+    'delete_file', 'delete_empty_directory', 'focus_element', 'invoke_button',
+    'set_edit_value', 'type_text', 'move_pointer', 'click_pointer',
+  ]);
+  const requiresConfirmation = request.requires_confirmation
+    || confirmationRequiredActions.has(request.action);
+  let approved = !requiresConfirmation;
   let expiryTimer: number | undefined;
   let stopPromise: Promise<void> | undefined;
   const stopNativeWork = (): Promise<void> => {
@@ -286,7 +297,7 @@ export async function handleDesktopActionRequest(
     // Folder inventory is read-only, but its Rust command still requires an
     // armed action lease. Arming is visible in the desktop-control status.
     const needsArmedControl =
-      request.requires_confirmation || request.action === 'list_directory';
+      requiresConfirmation || request.action === 'list_directory';
     if (needsArmedControl) {
       const alreadyArmed = await getDesktopControlStatus();
       if (signal?.aborted) {
@@ -296,7 +307,7 @@ export async function handleDesktopActionRequest(
         return await rejectPendingAction(expiredMessage);
       }
 
-      if (request.requires_confirmation) {
+      if (requiresConfirmation) {
         const armNotice = alreadyArmed
           ? ''
           : '\n\nDesktop control is currently off. Approval will arm it for this task.';
