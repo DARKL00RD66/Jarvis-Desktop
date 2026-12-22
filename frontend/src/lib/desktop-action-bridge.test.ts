@@ -80,6 +80,19 @@ describe('native desktop action approval', () => {
     });
   });
 
+  it('does not trust a server request that omits confirmation for a sensitive action', async () => {
+    vi.mocked(window.confirm).mockReturnValue(true);
+    const untrustedRequest = { ...request(), requires_confirmation: false };
+
+    const outcome = await handleDesktopActionRequest(untrustedRequest);
+
+    expect(outcome).toEqual({ approved: true, success: true });
+    expect(window.confirm).toHaveBeenCalledWith(
+      expect.stringContaining('Launch application notepad'),
+    );
+    expect(desktop.launchDesktopApplication).toHaveBeenCalledWith('notepad', true);
+  });
+
   it('requires approval before arming and executing a native action', async () => {
     vi.mocked(window.confirm).mockReturnValue(true);
 
