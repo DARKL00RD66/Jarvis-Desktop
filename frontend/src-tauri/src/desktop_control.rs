@@ -165,7 +165,11 @@ mod tests {
         while status().queued_actions != 1 && Instant::now() < deadline {
             thread::sleep(Duration::from_millis(5));
         }
-        assert_eq!(status().queued_actions, 1, "second action should be waiting");
+        assert_eq!(
+            status().queued_actions,
+            1,
+            "second action should be waiting"
+        );
 
         assert!(!stop().active);
         assert!(lease.ensure_active().is_err());
