@@ -41,7 +41,8 @@ function request() {
 }
 
 function submittedBody(): Record<string, unknown> {
-  const init = desktop.apiFetch.mock.calls.at(-1)?.[1] as RequestInit | undefined;
+  const calls = desktop.apiFetch.mock.calls;
+  const init = calls[calls.length - 1]?.[1] as RequestInit | undefined;
   return JSON.parse(String(init?.body)) as Record<string, unknown>;
 }
 
