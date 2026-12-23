@@ -50,9 +50,9 @@ pub fn classify_speaker(
 
     if !scores.best_match.is_finite()
         || !(0.0..=1.0).contains(&scores.best_match)
-        || scores.second_best.is_some_and(|score| {
-            !score.is_finite() || !(0.0..=1.0).contains(&score)
-        })
+        || scores
+            .second_best
+            .is_some_and(|score| !score.is_finite() || !(0.0..=1.0).contains(&score))
     {
         return SpeakerVerdict::Unavailable;
     }

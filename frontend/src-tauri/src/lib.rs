@@ -3,7 +3,6 @@ mod desktop_apps;
 #[cfg(target_os = "windows")]
 mod desktop_automation;
 mod desktop_control;
-mod voice_identity_policy;
 #[cfg(target_os = "windows")]
 mod desktop_files;
 #[cfg(target_os = "windows")]
@@ -12,6 +11,7 @@ mod desktop_input;
 mod desktop_windows;
 #[cfg(target_os = "windows")]
 mod wake_word_monitor;
+mod voice_identity_policy;
 #[cfg(target_os = "windows")]
 mod windows_event_monitor;
 
