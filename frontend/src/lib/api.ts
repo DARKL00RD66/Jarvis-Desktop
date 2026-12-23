@@ -40,6 +40,34 @@ export async function saveCloudKey(keyName: string, keyValue: string): Promise<v
   }
 }
 
+export async function getVoiceSecurityQuestion(): Promise<string | null> {
+  if (!isTauri()) return null;
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<string | null>('get_voice_security_question');
+}
+
+export async function saveVoiceSecurityProfile(question: string, answer: string): Promise<void> {
+  if (!isTauri()) {
+    throw new Error('Voice security can be configured in the desktop app only.');
+  }
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('save_voice_security_profile', { question, answer });
+}
+
+export async function verifyVoiceSecurityAnswer(answer: string): Promise<boolean> {
+  if (!isTauri()) return false;
+  const { invoke } = await import('@tauri-apps/api/core');
+  return invoke<boolean>('verify_voice_security_answer', { answer });
+}
+
+export async function deleteVoiceSecurityProfile(): Promise<void> {
+  if (!isTauri()) {
+    throw new Error('Voice security can be managed in the desktop app only.');
+  }
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('delete_voice_security_profile');
+}
+
 // Cached API base URL fetched from the Tauri backend at startup.
 // This avoids hardcoding the port — the Rust backend is the single
 // source of truth for JARVIS_PORT.

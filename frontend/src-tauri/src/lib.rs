@@ -2676,6 +2676,112 @@ async fn submit_savings(
 // ---------------------------------------------------------------------------
 
 const SECURE_KEY_SERVICE: &str = "OpenJarvis Cloud Keys";
+
+const VOICE_SECURITY_SERVICE: &str = "OpenJarvis Voice Security";
+const VOICE_SECURITY_PROFILE: &str = "primary";
+
+fn voice_security_entry() -> Result<keyring::Entry, String> {
+    keyring::Entry::new(VOICE_SECURITY_SERVICE, VOICE_SECURITY_PROFILE)
+        .map_err(|_| "Unable to open secure voice-security storage.".to_string())
+}
+
+fn normalize_voice_security_answer(answer: &str) -> String {
+    answer
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+fn voice_security_answers_match(expected: &str, supplied: &str) -> bool {
+    let expected = normalize_voice_security_answer(expected);
+    let supplied = normalize_voice_security_answer(supplied);
+    let expected = expected.as_bytes();
+    let supplied = supplied.as_bytes();
+
+    let mut difference = expected.len() ^ supplied.len();
+    for index in 0..expected.len().max(supplied.len()) {
+        let left = expected.get(index).copied().unwrap_or_default();
+        let right = supplied.get(index).copied().unwrap_or_default();
+        difference |= usize::from(left ^ right);
+    }
+    difference == 0 && !expected.is_empty()
+}
+
+fn load_voice_security_profile() -> Result<Option<(String, String)>, String> {
+    let entry = voice_security_entry()?;
+    let serialized = match entry.get_password() {
+        Ok(value) => value,
+        Err(keyring::Error::NoEntry) => return Ok(None),
+        Err(_) => return Err("Unable to read the saved voice-security profile.".to_string()),
+    };
+
+    let profile: serde_json::Value = serde_json::from_str(&serialized)
+        .map_err(|_| "The saved voice-security profile is invalid.".to_string())?;
+    let question = profile
+        .get("question")
+        .and_then(serde_json::Value::as_str)
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| "The saved voice-security question is invalid.".to_string())?
+        .to_string();
+    let answer = profile
+        .get("answer")
+        .and_then(serde_json::Value::as_str)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "The saved voice-security answer is invalid.".to_string())?
+        .to_string();
+
+    Ok(Some((question, answer)))
+}
+
+#[tauri::command]
+async fn get_voice_security_question() -> Result<Option<String>, String> {
+    Ok(load_voice_security_profile()?.map(|(question, _)| question))
+}
+
+#[tauri::command]
+async fn save_voice_security_profile(question: String, answer: String) -> Result<(), String> {
+    let question = question.trim();
+    let answer = normalize_voice_security_answer(&answer);
+    let question_length = question.chars().count();
+    let answer_length = answer.chars().count();
+
+    if !(8..=240).contains(&question_length) {
+        return Err("The security question must contain between 8 and 240 characters.".to_string());
+    }
+    if !(4..=128).contains(&answer_length) {
+        return Err("The security answer must contain between 4 and 128 characters.".to_string());
+    }
+
+    let profile = serde_json::json!({
+        "question": question,
+        "answer": answer,
+    })
+    .to_string();
+    voice_security_entry()?
+        .set_password(&profile)
+        .map_err(|_| "Unable to save the voice-security profile in secure storage.".to_string())
+}
+
+#[tauri::command]
+async fn verify_voice_security_answer(answer: String) -> Result<bool, String> {
+    let Some((_, expected)) = load_voice_security_profile()? else {
+        return Ok(false);
+    };
+    let supplied = normalize_voice_security_answer(&answer);
+    if !(4..=128).contains(&supplied.chars().count()) {
+        return Ok(false);
+    }
+    Ok(voice_security_answers_match(&expected, &supplied))
+}
+
+#[tauri::command]
+async fn delete_voice_security_profile() -> Result<(), String> {
+    match voice_security_entry()?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(_) => Err("Unable to delete the voice-security profile from secure storage.".to_string()),
+    }
+}
 // A first-run custom credential is kept in its own secure-storage slot until
 // the managed backend has passed every readiness gate.  In particular, do not
 // overwrite an existing <ENGINE>_API_KEY while setup can still be cancelled.
@@ -5029,6 +5135,10 @@ pub fn run() {
             delete_ollama_model,
             save_cloud_key,
             get_cloud_key_status,
+            get_voice_security_question,
+            save_voice_security_profile,
+            verify_voice_security_answer,
+            delete_voice_security_profile,
             get_inference_source,
             set_inference_source,
             toggle_overlay,
@@ -5104,6 +5214,20 @@ mod tests {
     use std::collections::HashMap;
     use std::path::Path;
     use std::sync::Mutex as StdMutex;
+
+    #[test]
+    fn voice_security_answer_normalization_ignores_case_and_extra_whitespace() {
+        assert!(super::voice_security_answers_match(
+            "  Minha   Resposta Segura ",
+            "minha resposta segura"
+        ));
+    }
+
+    #[test]
+    fn voice_security_answer_rejects_empty_or_different_values() {
+        assert!(!super::voice_security_answers_match("", ""));
+        assert!(!super::voice_security_answers_match("resposta correta", "resposta errada"));
+    }
 
     #[test]
     fn notification_priority_aliases_are_normalized() {

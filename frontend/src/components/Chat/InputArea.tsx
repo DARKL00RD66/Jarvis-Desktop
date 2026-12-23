@@ -86,6 +86,7 @@ export function InputArea() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const wakeCapturePendingRef = useRef(false);
 
   const activeId = useAppStore((s) => s.activeId);
   const selectedModel = useAppStore((s) => s.selectedModel);
@@ -155,9 +156,29 @@ export function InputArea() {
     void import('@tauri-apps/api/event')
       .then(({ listen }) =>
         listen<{ phrase?: string }>('jarvis://wake-word-detected', () => {
-          if (cancelled || streamState.isStreaming || speechState !== 'idle') return;
-          void startRecording();
-          toast.info('Hey Jarvis detectado. Pode falar.');
+          if (
+            cancelled ||
+            streamState.isStreaming ||
+            speechState !== 'idle' ||
+            wakeCapturePendingRef.current
+          ) return;
+
+          wakeCapturePendingRef.current = true;
+          void startRecording()
+            .then((started) => {
+              if (cancelled) return;
+              if (started) {
+                toast.info('Hey Jarvis detectado. Pode falar.');
+              } else {
+                wakeCapturePendingRef.current = false;
+              }
+            })
+            .catch((error) => {
+              wakeCapturePendingRef.current = false;
+              toast.error(
+                `Não foi possível iniciar a captura após a palavra de ativação: ${String(error)}`,
+              );
+            });
         }),
       )
       .then((stopListening) => {
@@ -180,10 +201,12 @@ export function InputArea() {
     if (speechState === 'recording') {
       try {
         const text = await stopRecording();
+        wakeCapturePendingRef.current = false;
         if (text) {
           setInput((prev) => (prev ? prev + ' ' + text : text));
         }
       } catch {
+        wakeCapturePendingRef.current = false;
         // Error is captured in useSpeech
       }
     } else {

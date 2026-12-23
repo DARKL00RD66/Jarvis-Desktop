@@ -18,12 +18,12 @@ export function useSpeech() {
       .catch(() => setAvailable(false));
   }, []);
 
-  const startRecording = useCallback(async (): Promise<void> => {
+  const startRecording = useCallback(async (): Promise<boolean> => {
     setError(null);
 
     if (!navigator.mediaDevices?.getUserMedia) {
       setError('Microphone not supported in this browser');
-      return;
+      return false;
     }
 
     try {
@@ -40,9 +40,11 @@ export function useSpeech() {
       recorder.start();
       mediaRecorderRef.current = recorder;
       setState('recording');
-    } catch (err) {
+      return true;
+    } catch {
       setError('Microphone access denied');
       setState('idle');
+      return false;
     }
   }, []);
 

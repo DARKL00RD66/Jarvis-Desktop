@@ -59,6 +59,9 @@ import {
   type ModelRoutingSettings,
   getCloudKeyStatus,
   saveCloudKey,
+  getVoiceSecurityQuestion,
+  saveVoiceSecurityProfile,
+  deleteVoiceSecurityProfile,
   fetchToolCredentialStatus,
   saveToolCredentials,
   deleteToolCredential,
@@ -665,6 +668,138 @@ const themeOptions: { value: ThemeMode; label: string; icon: typeof Sun }[] = [
   { value: 'dark', label: 'Dark', icon: Moon },
   { value: 'system', label: 'System', icon: Monitor },
 ];
+
+function VoiceSecuritySettings() {
+  const [savedQuestion, setSavedQuestion] = useState<string | null>(null);
+  const [question, setQuestion] = useState('');
+  const [answer, setAnswer] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  const refresh = useCallback(async () => {
+    try {
+      setSavedQuestion(await getVoiceSecurityQuestion());
+      setError('');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const save = async () => {
+    if (!question.trim() || !answer.trim()) {
+      setError('Enter both a question and its answer.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      await saveVoiceSecurityProfile(question, answer);
+      setSavedQuestion(question.trim());
+      setQuestion('');
+      setAnswer('');
+      setMessage('Security question saved in this device’s secure credential store.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!window.confirm('Remove the saved voice-security question from this device?')) return;
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      await deleteVoiceSecurityProfile();
+      setSavedQuestion(null);
+      setQuestion('');
+      setAnswer('');
+      setMessage('Security question removed.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!isTauri()) return null;
+
+  return (
+    <div className="rounded-lg p-3 mt-3 mb-3" style={{ background: 'var(--color-bg-tertiary)', border: '1px solid var(--color-border)' }}>
+      <div className="text-xs font-semibold mb-1" style={{ color: 'var(--color-text)' }}>
+        Fallback security question
+      </div>
+      <p className="text-[11px] mb-3" style={{ color: 'var(--color-text-tertiary)' }}>
+        Register a question Jarvis can ask when speaker identification is inconclusive. The question and answer are stored in this device’s secure credential vault; the answer is never saved in chat history or app settings.
+      </p>
+      {savedQuestion ? (
+        <p className="text-xs mb-2" style={{ color: 'var(--color-text-secondary)' }}>
+          Registered question: {savedQuestion}
+        </p>
+      ) : (
+        <p className="text-xs mb-2" style={{ color: 'var(--color-text-secondary)' }}>
+          No security question registered.
+        </p>
+      )}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <input
+          value={question}
+          onChange={(event) => setQuestion(event.target.value)}
+          aria-label="Security question"
+          placeholder={savedQuestion ? 'Enter a replacement question' : 'Enter your security question'}
+          maxLength={240}
+          className="min-w-0 rounded-lg px-3 py-2 text-xs"
+          style={{ background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}
+        />
+        <input
+          type="password"
+          value={answer}
+          onChange={(event) => setAnswer(event.target.value)}
+          aria-label="Security answer"
+          placeholder="Security answer"
+          autoComplete="new-password"
+          maxLength={128}
+          className="min-w-0 rounded-lg px-3 py-2 text-xs"
+          style={{ background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}
+        />
+      </div>
+      <div className="flex flex-wrap gap-2 mt-2">
+        <button
+          type="button"
+          onClick={() => void save()}
+          disabled={busy || !question.trim() || !answer.trim()}
+          className="px-3 py-1.5 rounded-lg text-xs font-medium disabled:opacity-40"
+          style={{ background: 'var(--color-accent)', color: 'white' }}
+        >
+          {busy ? 'Saving…' : savedQuestion ? 'Replace question' : 'Save question'}
+        </button>
+        {savedQuestion && (
+          <button
+            type="button"
+            onClick={() => void remove()}
+            disabled={busy}
+            className="px-3 py-1.5 rounded-lg text-xs disabled:opacity-40"
+            style={{ color: 'var(--color-error)', border: '1px solid var(--color-error)' }}
+          >
+            Remove
+          </button>
+        )}
+      </div>
+      {message && <p role="status" className="text-[11px] mt-2" style={{ color: 'var(--color-success)' }}>{message}</p>}
+      {error && <p role="alert" className="text-[11px] mt-2" style={{ color: 'var(--color-error)' }}>{error}</p>}
+      <p className="text-[10px] mt-2" style={{ color: 'var(--color-text-tertiary)' }}>
+        Registration is ready; automatic challenge handling will be enabled with the speaker-verification flow. Until then, this setting does not change wake-word behavior.
+      </p>
+    </div>
+  );
+}
 
 export function SettingsPage() {
   const settings = useAppStore((s) => s.settings);
@@ -1615,6 +1750,7 @@ export function SettingsPage() {
                 {wakeWordError}
               </p>
             )}
+            <VoiceSecuritySettings />
             <SettingRow label="Text-to-Speech" description="Show a read-aloud button on assistant replies">
               <button
                 onClick={() => { updateSettings({ voiceOutputEnabled: !settings.voiceOutputEnabled }); showSaved(); }}
