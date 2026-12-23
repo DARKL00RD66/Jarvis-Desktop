@@ -3,6 +3,7 @@ mod desktop_apps;
 #[cfg(target_os = "windows")]
 mod desktop_automation;
 mod desktop_control;
+mod voice_identity_policy;
 #[cfg(target_os = "windows")]
 mod desktop_files;
 #[cfg(target_os = "windows")]
