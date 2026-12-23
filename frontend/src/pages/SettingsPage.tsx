@@ -827,7 +827,7 @@ function VoiceSecuritySettings() {
           </button>
           <button
             type="button"
-            onClick={() => void remove()
+            onClick={() => void remove()}
             disabled={busy}
             className="px-3 py-1.5 rounded-lg text-xs disabled:opacity-40"
             style={{ color: 'var(--color-error)', border: '1px solid var(--color-error)' }}
