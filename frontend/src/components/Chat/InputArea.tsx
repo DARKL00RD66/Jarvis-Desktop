@@ -142,6 +142,40 @@ export function InputArea() {
     }
   }, [speechError]);
 
+  // The native wake-word monitor emits this event after releasing its
+  // microphone stream. Start the existing browser recorder only when the
+  // user has enabled speech input; keep the recognized command in the
+  // composer so it is never submitted without the user's action.
+  useEffect(() => {
+    if (!isTauri() || !speechEnabled || !speechAvailable) return;
+
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+
+    void import('@tauri-apps/api/event')
+      .then(({ listen }) =>
+        listen<{ phrase?: string }>('jarvis://wake-word-detected', () => {
+          if (cancelled || streamState.isStreaming || speechState !== 'idle') return;
+          void startRecording();
+          toast.info('Hey Jarvis detectado. Pode falar.');
+        }),
+      )
+      .then((stopListening) => {
+        if (cancelled) stopListening();
+        else unlisten = stopListening;
+      })
+      .catch((error) => {
+        toast.error(
+          `Não foi possível iniciar a captura após a palavra de ativação: ${String(error)}`,
+        );
+      });
+
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [speechEnabled, speechAvailable, speechState, streamState.isStreaming, startRecording]);
+
   const handleMicClick = useCallback(async () => {
     if (speechState === 'recording') {
       try {
