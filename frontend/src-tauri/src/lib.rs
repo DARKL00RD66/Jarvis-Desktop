@@ -2779,7 +2779,9 @@ async fn verify_voice_security_answer(answer: String) -> Result<bool, String> {
 async fn delete_voice_security_profile() -> Result<(), String> {
     match voice_security_entry()?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(_) => Err("Unable to delete the voice-security profile from secure storage.".to_string()),
+        Err(_) => {
+            Err("Unable to delete the voice-security profile from secure storage.".to_string())
+        }
     }
 }
 // A first-run custom credential is kept in its own secure-storage slot until
@@ -5226,7 +5228,10 @@ mod tests {
     #[test]
     fn voice_security_answer_rejects_empty_or_different_values() {
         assert!(!super::voice_security_answers_match("", ""));
-        assert!(!super::voice_security_answers_match("resposta correta", "resposta errada"));
+        assert!(!super::voice_security_answers_match(
+            "resposta correta",
+            "resposta errada"
+        ));
     }
 
     #[test]
