@@ -157,27 +157,6 @@ function ApiKeyInput({
     }
   };
 
-  const testSavedAnswer = async () => {
-    if (!testAnswer.trim()) {
-      setError('Enter an answer to test the saved question.');
-      return;
-    }
-    setBusy(true);
-    setError('');
-    setMessage('');
-    try {
-      const valid = await verifyVoiceSecurityAnswer(testAnswer);
-      setTestAnswer('');
-      setMessage(valid
-        ? 'Security answer verified successfully.'
-        : 'That answer did not match the saved response.');
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : String(reason));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const remove = async () => {
     setError('');
     try {
@@ -727,6 +706,27 @@ function VoiceSecuritySettings() {
       setQuestion('');
       setAnswer('');
       setMessage('Security question saved in this device’s secure credential store.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const testSavedAnswer = async () => {
+    if (!testAnswer.trim()) {
+      setError('Enter an answer to test the saved question.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const valid = await verifyVoiceSecurityAnswer(testAnswer);
+      setTestAnswer('');
+      setMessage(valid
+        ? 'Security answer verified successfully.'
+        : 'That answer did not match the saved response.');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
