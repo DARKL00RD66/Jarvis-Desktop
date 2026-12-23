@@ -9,9 +9,9 @@ mod desktop_files;
 mod desktop_input;
 #[cfg(target_os = "windows")]
 mod desktop_windows;
+mod voice_identity_policy;
 #[cfg(target_os = "windows")]
 mod wake_word_monitor;
-mod voice_identity_policy;
 #[cfg(target_os = "windows")]
 mod windows_event_monitor;
 
