@@ -61,6 +61,7 @@ import {
   saveCloudKey,
   getVoiceSecurityQuestion,
   saveVoiceSecurityProfile,
+  verifyVoiceSecurityAnswer,
   deleteVoiceSecurityProfile,
   fetchToolCredentialStatus,
   saveToolCredentials,
@@ -153,6 +154,27 @@ function ApiKeyInput({
       setTimeout(() => setSaved(false), 2000);
     } catch (e: any) {
       setError(e?.message || 'Failed to save API key');
+    }
+  };
+
+  const testSavedAnswer = async () => {
+    if (!testAnswer.trim()) {
+      setError('Enter an answer to test the saved question.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const valid = await verifyVoiceSecurityAnswer(testAnswer);
+      setTestAnswer('');
+      setMessage(valid
+        ? 'Security answer verified successfully.'
+        : 'That answer did not match the saved response.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -673,6 +695,7 @@ function VoiceSecuritySettings() {
   const [savedQuestion, setSavedQuestion] = useState<string | null>(null);
   const [question, setQuestion] = useState('');
   const [answer, setAnswer] = useState('');
+  const [testAnswer, setTestAnswer] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -781,21 +804,43 @@ function VoiceSecuritySettings() {
           {busy ? 'Saving…' : savedQuestion ? 'Replace question' : 'Save question'}
         </button>
         {savedQuestion && (
+          <>
+          <input
+            type="password"
+            value={testAnswer}
+            onChange={(event) => setTestAnswer(event.target.value)}
+            aria-label="Test security answer"
+            placeholder="Test the saved answer"
+            autoComplete="off"
+            maxLength={128}
+            className="min-w-0 rounded-lg px-3 py-2 text-xs"
+            style={{ background: 'var(--color-bg)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }}
+          />
           <button
             type="button"
-            onClick={() => void remove()}
+            onClick={() => void testSavedAnswer()}
+            disabled={busy || !testAnswer.trim()}
+            className="px-3 py-1.5 rounded-lg text-xs disabled:opacity-40"
+            style={{ color: 'var(--color-text)', border: '1px solid var(--color-border)' }}
+          >
+            Test answer
+          </button>
+          <button
+            type="button"
+            onClick={() => void remove()
             disabled={busy}
             className="px-3 py-1.5 rounded-lg text-xs disabled:opacity-40"
             style={{ color: 'var(--color-error)', border: '1px solid var(--color-error)' }}
           >
             Remove
           </button>
+          </>
         )}
       </div>
       {message && <p role="status" className="text-[11px] mt-2" style={{ color: 'var(--color-success)' }}>{message}</p>}
       {error && <p role="alert" className="text-[11px] mt-2" style={{ color: 'var(--color-error)' }}>{error}</p>}
       <p className="text-[10px] mt-2" style={{ color: 'var(--color-text-tertiary)' }}>
-        Registration is ready; automatic challenge handling will be enabled with the speaker-verification flow. Until then, this setting does not change wake-word behavior.
+        You can test the saved answer here. Automatic challenge handling will be connected when speaker verification is integrated.
       </p>
     </div>
   );
